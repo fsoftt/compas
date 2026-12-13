@@ -466,3 +466,34 @@
     height: 50px;
   }
 }
+
+/* phone in landscape is wide but short: keep the playback options in a popover so the canvas keeps its height */
+@media (min-width: 900px) and (max-height: 520px) {
+  .editor-root .opts-toggle {
+    display: inline-flex;
+  }
+  .editor-root .opts {
+    display: none;
+  }
+  .editor-root .opts.open {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    align-items: center;
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: calc(100% + 6px);
+    padding: 12px;
+    z-index: 6;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  }
+  .editor-root .opts .easing {
+    grid-column: auto;
+  }
+  .editor-root .scrub {
+    height: 44px;
+  }
+}
