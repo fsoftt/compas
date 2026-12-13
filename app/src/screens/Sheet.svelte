@@ -6,7 +6,6 @@
   import { buildPerformerSheet, performerSubtitle, rowText } from '../lib/sheets';
   import { drawWindow } from '../lib/venueDraw';
   import VenueSvg, { type SvgDot } from '../editor/VenueSvg.svelte';
-  import ExportDialog from './ExportDialog.svelte';
 
   let { id, performer }: { id: string; performer?: string } = $props();
 
@@ -141,7 +140,9 @@
 </section>
 
 {#if exporting && project}
-  <ExportDialog {project} performerId={pid} onclose={() => (exporting = false)} />
+  {#await import('./ExportDialog.svelte') then { default: ExportDialog }}
+    <ExportDialog {project} performerId={pid} onclose={() => (exporting = false)} />
+  {/await}
 {/if}
 
 <style>

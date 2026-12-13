@@ -13,7 +13,6 @@
   import { go } from '../lib/router.svelte';
   import { duplicateProject } from '../lib/projectIO';
   import { importer } from '../lib/importer.svelte';
-  import ExportDialog from './ExportDialog.svelte';
   import { focusTrap } from '../lib/focusTrap';
   import { validateVenueDims, rangeOf, type DimField } from '../lib/validation';
 
@@ -264,7 +263,9 @@
 </section>
 
 {#if exporting}
-  <ExportDialog project={exporting} onclose={() => (exporting = null)} />
+  {#await import('./ExportDialog.svelte') then { default: ExportDialog }}
+    <ExportDialog project={exporting} onclose={() => (exporting = null)} />
+  {/await}
 {/if}
 
 {#if creating}

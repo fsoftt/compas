@@ -262,7 +262,7 @@ test.describe('home and settings', () => {
     if (await btn.isVisible()) {
       await btn.click();
       await expect(
-        page.getByTestId('storage-denied').or(page.getByTestId('storage-persisted')),
+        page.getByTestId('storage-denied').or(page.getByTestId('storage-persisted')).first(),
       ).toBeVisible();
     }
   });

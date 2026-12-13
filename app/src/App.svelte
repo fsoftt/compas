@@ -4,8 +4,6 @@
   import Home from './screens/Home.svelte';
   import Editor from './screens/Editor.svelte';
   import Settings from './screens/Settings.svelte';
-  import Sheet from './screens/Sheet.svelte';
-  import ImportDialog from './screens/ImportDialog.svelte';
   import { importer } from './lib/importer.svelte';
 
   let dragging = $state(false);
@@ -43,7 +41,11 @@
     {#if router.route.name === 'editor'}
       {#key router.route.id}<Editor id={router.route.id} />{/key}
     {:else if router.route.name === 'sheet'}
-      {#key router.route.id}<Sheet id={router.route.id} performer={router.route.performer} />{/key}
+      {#key router.route.id}
+        {#await import('./screens/Sheet.svelte') then { default: Sheet }}
+          <Sheet id={router.route.id} performer={router.route.performer} />
+        {/await}
+      {/key}
     {:else if router.route.name === 'settings'}
       <Settings />
     {:else}
@@ -78,7 +80,11 @@
   {/if}
 </div>
 
-<ImportDialog />
+{#if importer.open}
+  {#await import('./screens/ImportDialog.svelte') then { default: ImportDialog }}
+    <ImportDialog />
+  {/await}
+{/if}
 {#if dragging}
   <div class="drop" data-testid="drop-hint">{t('import.drop')}</div>
 {/if}

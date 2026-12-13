@@ -1,15 +1,8 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import '../editor/editor.css';
-  import PerformersSheet from '../editor/PerformersSheet.svelte';
-  import TransformSheet from '../editor/TransformSheet.svelte';
-  import ShapesSheet from '../editor/ShapesSheet.svelte';
-  import ViewSheet from '../editor/ViewSheet.svelte';
   import SetsStrip from '../editor/SetsStrip.svelte';
   import Transport from '../editor/Transport.svelte';
-  import PathSheet from '../editor/PathSheet.svelte';
-  import MusicSheet from '../editor/MusicSheet.svelte';
-  import ExportDialog from './ExportDialog.svelte';
   import { loadProject } from '../lib/recovery';
   import { venueSize } from '../lib/model';
   import { t, settings } from '../lib/settings.svelte';
@@ -679,28 +672,40 @@
           ×
         </button>
         {#if sheet === 'performers'}
-          <PerformersSheet {store} />
+          {#await import('../editor/PerformersSheet.svelte') then { default: PerformersSheet }}
+            <PerformersSheet {store} />
+          {/await}
         {:else if sheet === 'transform'}
-          <TransformSheet {store} />
+          {#await import('../editor/TransformSheet.svelte') then { default: TransformSheet }}
+            <TransformSheet {store} />
+          {/await}
         {:else if sheet === 'shapes'}
-          <ShapesSheet
-            {store}
-            bind:shape
-            getView={() => view}
-            canvasSize={() => size}
-            onclose={() => (sheet = null)}
-          />
+          {#await import('../editor/ShapesSheet.svelte') then { default: ShapesSheet }}
+            <ShapesSheet
+              {store}
+              bind:shape
+              getView={() => view}
+              canvasSize={() => size}
+              onclose={() => (sheet = null)}
+            />
+          {/await}
         {:else if sheet === 'path'}
-          <PathSheet {store} />
+          {#await import('../editor/PathSheet.svelte') then { default: PathSheet }}
+            <PathSheet {store} />
+          {/await}
         {:else if sheet === 'view'}
-          <ViewSheet
-            {store}
-            onfit={fit}
-            onsheet={() => void openMySheet()}
-            onexport={() => (exporting = true)}
-          />
+          {#await import('../editor/ViewSheet.svelte') then { default: ViewSheet }}
+            <ViewSheet
+              {store}
+              onfit={fit}
+              onsheet={() => void openMySheet()}
+              onexport={() => (exporting = true)}
+            />
+          {/await}
         {:else if sheet === 'music' && ctl}
-          <MusicSheet {store} {ctl} {engine} {wide} />
+          {#await import('../editor/MusicSheet.svelte') then { default: MusicSheet }}
+            <MusicSheet {store} {ctl} {engine} {wide} />
+          {/await}
         {/if}
       </aside>
     {/if}
@@ -805,11 +810,13 @@
 </section>
 
 {#if exporting && store}
-  <ExportDialog
-    project={$state.snapshot(store.project) as Project}
-    performerId={store.selection.length === 1 ? store.selection[0] : undefined}
-    onclose={() => (exporting = false)}
-  />
+  {#await import('./ExportDialog.svelte') then { default: ExportDialog }}
+    <ExportDialog
+      project={$state.snapshot(store.project) as Project}
+      performerId={store.selection.length === 1 ? store.selection[0] : undefined}
+      onclose={() => (exporting = false)}
+    />
+  {/await}
 {/if}
 
 <style>
