@@ -41,8 +41,8 @@
   <div class="group card">
     <h2>{t('settings.about')}</h2>
     <p>Compas · {t('settings.version', { v: version })}</p>
-    <p><a href="https://github.com/fsoftt/compas" target="_blank" rel="noopener">{t('settings.repo')}</a></p>
-    <p><a href="../" data-testid="landing-link">{t('settings.landing')}</a></p>
+    <p><a class="tap" href="https://github.com/fsoftt/compas" target="_blank" rel="noopener">{t('settings.repo')}</a></p>
+    <p><a class="tap" href="../" data-testid="landing-link">{t('settings.landing')}</a></p>
   </div>
 </section>
 
@@ -67,6 +67,11 @@
     padding: 16px;
     display: grid;
     gap: 12px;
+  }
+  .tap {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
   .seg {
     display: grid;
