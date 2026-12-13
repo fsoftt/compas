@@ -196,6 +196,16 @@ article p {
   padding: 2px 10px;
   border-radius: 99px;
 }
+.road li.done {
+  border-left-color: #2e9d57;
+}
+.road li.done b {
+  color: #2e9d57;
+}
+.road li.done em {
+  background: #17753b;
+  color: #fff;
+}
 .road li.phase2 {
   border-left-color: var(--crimson);
 }

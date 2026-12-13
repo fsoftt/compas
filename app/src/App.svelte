@@ -16,30 +16,32 @@
       <Home />
     {/if}
   </main>
-  <nav aria-label="Main">
-    <button class:active={router.route.name !== 'settings'} onclick={() => go('#/')} data-testid="nav-home">
-      <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
-        <circle cx="7" cy="7" r="3" /><circle cx="17" cy="7" r="3" /><circle cx="7" cy="17" r="3" /><circle
-          cx="17"
-          cy="17"
-          r="3"
-        />
-      </svg>
-      <span>{t('nav.home')}</span>
-    </button>
-    <button
-      class:active={router.route.name === 'settings'}
-      onclick={() => go('#/settings')}
-      data-testid="nav-settings"
-    >
-      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2">
-        <circle cx="12" cy="12" r="3" /><path
-          d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"
-        />
-      </svg>
-      <span>{t('nav.settings')}</span>
-    </button>
-  </nav>
+  {#if router.route.name !== 'editor'}
+    <nav aria-label="Main">
+      <button class:active={router.route.name !== 'settings'} onclick={() => go('#/')} data-testid="nav-home">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+          <circle cx="7" cy="7" r="3" /><circle cx="17" cy="7" r="3" /><circle cx="7" cy="17" r="3" /><circle
+            cx="17"
+            cy="17"
+            r="3"
+          />
+        </svg>
+        <span>{t('nav.home')}</span>
+      </button>
+      <button
+        class:active={router.route.name === 'settings'}
+        onclick={() => go('#/settings')}
+        data-testid="nav-settings"
+      >
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="3" /><path
+            d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"
+          />
+        </svg>
+        <span>{t('nav.settings')}</span>
+      </button>
+    </nav>
+  {/if}
 </div>
 
 <style>

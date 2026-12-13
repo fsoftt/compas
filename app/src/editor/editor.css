@@ -1,0 +1,243 @@
+/* Shared styles of the editor UI. Scoped under .editor-root so they never leak to other screens. */
+.editor-root {
+  --tb: 52px;
+}
+.editor-root .stack {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.editor-root h2 {
+  font-size: 1rem;
+}
+.editor-root h3 {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.editor-root .muted {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.editor-root .grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.editor-root .btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.editor-root .btns .btn {
+  flex: 1 1 96px;
+  padding: 0 12px;
+}
+.editor-root .btns.six .btn {
+  flex: 1 1 56px;
+  font-size: 1.2rem;
+}
+.editor-root .btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.editor-root select,
+.editor-root input[type='search'],
+.editor-root input[type='text'],
+.editor-root input[type='number'] {
+  min-height: 48px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  padding: 0 12px;
+  width: 100%;
+}
+.editor-root input[type='color'] {
+  min-height: 48px;
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  padding: 4px;
+}
+.editor-root .seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.editor-root .seg.three {
+  grid-template-columns: repeat(3, 1fr);
+}
+.editor-root .seg.four {
+  grid-template-columns: repeat(4, 1fr);
+}
+.editor-root .seg button {
+  min-height: 48px;
+  border-radius: 12px;
+  border: 2px solid var(--line);
+  background: var(--bg);
+  font-weight: 600;
+  padding: 0 4px;
+}
+.editor-root .seg button.sel {
+  border-color: var(--gold);
+  color: var(--gold-text);
+}
+.editor-root .check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+}
+.editor-root .check input {
+  width: 24px;
+  height: 24px;
+  accent-color: var(--purple-strong);
+}
+.editor-root .list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.editor-root .item {
+  width: 100%;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 2px solid transparent;
+  background: var(--surface-2);
+  text-align: left;
+}
+.editor-root .item.sel {
+  border-color: var(--gold);
+}
+.editor-root .swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid rgba(0, 0, 0, 0.6);
+  flex: none;
+}
+.editor-root .edit {
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+.editor-root .empty {
+  padding: 8px 4px;
+}
+
+/* tool buttons */
+.editor-root .tbtn {
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  background: transparent;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 1.2rem;
+  line-height: 1;
+  padding: 2px 6px;
+}
+.editor-root .tbtn small {
+  font-size: 0.7rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+.editor-root .tbtn.sel {
+  border-color: var(--gold);
+  background: var(--surface-2);
+}
+.editor-root .tbtn:disabled {
+  opacity: 0.4;
+}
+
+/* sets strip */
+.editor-root .sets {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+.editor-root .chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  flex: 1;
+  min-width: 0;
+  scrollbar-width: thin;
+}
+.editor-root .chip {
+  flex: none;
+  min-height: 48px;
+  min-width: 64px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 2px solid var(--line);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.15;
+}
+.editor-root .chip small {
+  color: var(--muted);
+}
+.editor-root .chip.sel {
+  border-color: var(--gold);
+  background: var(--surface-2);
+}
+.editor-root .setpanel {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 8px;
+  right: 8px;
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+  z-index: 6;
+  max-height: 60vh;
+  overflow: auto;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+}
+
+@media (min-width: 900px) {
+  .editor-root .sets {
+    flex-direction: column;
+    align-items: stretch;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    min-height: 0;
+  }
+  .editor-root .chips {
+    flex-direction: column;
+    overflow-x: visible;
+    overflow-y: auto;
+    flex: 0 1 auto;
+  }
+  .editor-root .chip {
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+  }
+  .editor-root .setpanel {
+    bottom: 8px;
+    left: auto;
+    right: calc(100% + 6px);
+    width: 300px;
+  }
+}

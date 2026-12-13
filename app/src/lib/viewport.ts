@@ -1,89 +1,71 @@
+import type { Pt, Rect } from './geometry';
+import { venueSize, type Venue } from './model';
+
+/** screen = (ox, oy) + scale * R(rot) * world. rot is 0 or +PI/2 (view rotated a quarter turn). */
 export interface View {
   scale: number; // px per step (css px)
   ox: number; // css px offset
   oy: number;
+  rot: number; // radians
 }
 
+export type RotateMode = 'auto' | 'always' | 'never';
+export const QUARTER = Math.PI / 2;
+
 export const clampScale = (s: number, min: number, max: number) => Math.min(max, Math.max(min, s));
+
+export function worldToScreen(v: View, x: number, y: number): Pt {
+  const c = Math.round(Math.cos(v.rot) * 1e12) / 1e12;
+  const s = Math.round(Math.sin(v.rot) * 1e12) / 1e12;
+  return { x: v.ox + v.scale * (x * c - y * s), y: v.oy + v.scale * (x * s + y * c) };
+}
+
+export function screenToWorld(v: View, sx: number, sy: number): Pt {
+  const c = Math.round(Math.cos(v.rot) * 1e12) / 1e12;
+  const s = Math.round(Math.sin(v.rot) * 1e12) / 1e12;
+  const dx = (sx - v.ox) / v.scale;
+  const dy = (sy - v.oy) / v.scale;
+  return { x: dx * c + dy * s, y: -dx * s + dy * c };
+}
 
 /** Zoom keeping the world point under (cx, cy) fixed. */
 export function zoomAt(v: View, factor: number, cx: number, cy: number, min: number, max: number): View {
   const scale = clampScale(v.scale * factor, min, max);
   const k = scale / v.scale;
-  return { scale, ox: cx - (cx - v.ox) * k, oy: cy - (cy - v.oy) * k };
+  return { ...v, scale, ox: cx - (cx - v.ox) * k, oy: cy - (cy - v.oy) * k };
 }
 
-export function fitView(w: number, h: number, cw: number, ch: number, pad = 24): View {
-  const scale = Math.max(0.01, Math.min((cw - pad * 2) / w, (ch - pad * 2) / h));
-  return { scale, ox: (cw - w * scale) / 2, oy: (ch - h * scale) / 2 };
+/** View that fits a world rect into a cw x ch canvas, optionally rotated a quarter turn. */
+export function fitRegion(r: Rect, cw: number, ch: number, rot = 0, pad = 24): View {
+  const turned = Math.abs(Math.sin(rot)) > 0.5;
+  const ew = turned ? r.h : r.w;
+  const eh = turned ? r.w : r.h;
+  const scale = Math.max(0.01, Math.min((cw - pad * 2) / ew, (ch - pad * 2) / eh));
+  const v: View = { scale, ox: 0, oy: 0, rot };
+  const c = worldToScreen(v, r.x + r.w / 2, r.y + r.h / 2);
+  return { ...v, ox: cw / 2 - c.x, oy: ch / 2 - c.y };
 }
 
-/** Attach pan (drag), wheel zoom and pinch zoom to a canvas. Returns a cleanup fn. */
-export function attachPanZoom(
-  el: HTMLElement,
-  get: () => View,
-  set: (v: View) => void,
-  limits: () => { min: number; max: number },
-): () => void {
-  const pts = new Map<number, { x: number; y: number }>();
-  let lastDist = 0;
-  let lastMid = { x: 0, y: 0 };
-
-  const local = (e: PointerEvent | WheelEvent) => {
-    const r = el.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
-  };
-  const down = (e: PointerEvent) => {
-    el.setPointerCapture(e.pointerId);
-    pts.set(e.pointerId, local(e));
-    if (pts.size === 2) {
-      const [a, b] = [...pts.values()];
-      lastDist = Math.hypot(a.x - b.x, a.y - b.y);
-      lastMid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    }
-  };
-  const move = (e: PointerEvent) => {
-    if (!pts.has(e.pointerId)) return;
-    const prev = pts.get(e.pointerId)!;
-    const cur = local(e);
-    pts.set(e.pointerId, cur);
-    const v = get();
-    if (pts.size === 1) {
-      set({ ...v, ox: v.ox + cur.x - prev.x, oy: v.oy + cur.y - prev.y });
-    } else if (pts.size === 2) {
-      const [a, b] = [...pts.values()];
-      const dist = Math.hypot(a.x - b.x, a.y - b.y);
-      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      const { min, max } = limits();
-      let nv = { ...v, ox: v.ox + mid.x - lastMid.x, oy: v.oy + mid.y - lastMid.y };
-      if (lastDist > 0) nv = zoomAt(nv, dist / lastDist, mid.x, mid.y, min, max);
-      lastDist = dist;
-      lastMid = mid;
-      set(nv);
-    }
-  };
-  const up = (e: PointerEvent) => {
-    pts.delete(e.pointerId);
-    lastDist = 0;
-    if (pts.size === 1) pts.forEach((p, id) => pts.set(id, p));
-  };
-  const wheel = (e: WheelEvent) => {
-    e.preventDefault();
-    const { min, max } = limits();
-    const p = local(e);
-    set(zoomAt(get(), Math.exp(-e.deltaY * 0.0015), p.x, p.y, min, max));
-  };
-
-  el.addEventListener('pointerdown', down);
-  el.addEventListener('pointermove', move);
-  el.addEventListener('pointerup', up);
-  el.addEventListener('pointercancel', up);
-  el.addEventListener('wheel', wheel, { passive: false });
-  return () => {
-    el.removeEventListener('pointerdown', down);
-    el.removeEventListener('pointermove', move);
-    el.removeEventListener('pointerup', up);
-    el.removeEventListener('pointercancel', up);
-    el.removeEventListener('wheel', wheel);
-  };
+export function fitView(w: number, h: number, cw: number, ch: number, pad = 24, rot = 0): View {
+  return fitRegion({ x: 0, y: 0, w, h }, cw, ch, rot, pad);
 }
+
+/** Region shown by default: the whole venue, or a block-sized window in the middle of a long street. */
+export function defaultRegion(venue: Venue): Rect {
+  const { w, h } = venueSize(venue);
+  if (venue.type === 'street') {
+    const win = Math.min(w, 80);
+    return { x: (w - win) / 2, y: 0, w: win, h };
+  }
+  return { x: 0, y: 0, w, h };
+}
+
+/** Rotate when asked to, or (auto) when the screen is portrait and the venue is wider than tall. */
+export function shouldRotate(mode: RotateMode, venue: Venue, cw: number, ch: number): boolean {
+  if (mode === 'never') return false;
+  if (mode === 'always') return true;
+  const { w, h } = venueSize(venue);
+  return ch > cw && w > h;
+}
+
+export const rotFor = (rotate: boolean) => (rotate ? QUARTER : 0);

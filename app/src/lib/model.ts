@@ -1,4 +1,7 @@
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
+
+/** Default counts to arrive at a set. */
+export const DEFAULT_COUNTS = 16;
 
 /** One "8 to 5" step = 22.5 inches. */
 export const METERS_PER_STEP = 0.5715;
@@ -70,9 +73,22 @@ export interface Music {
   tempoMap: { measure: number; bpm: number; beats: number }[];
 }
 
+export type SnapMode = 'off' | 'step' | 'half';
+
 export interface ProjectSettings {
   showGrid: boolean;
+  snap: SnapMode;
+  showGhost: boolean;
+  showPaths: boolean;
   [key: string]: unknown;
+}
+
+/** A group of performers sharing instrument, label prefix and color. */
+export interface Section {
+  id: string;
+  name: string;
+  prefix: string;
+  color: string;
 }
 
 export interface Project {
@@ -82,6 +98,7 @@ export interface Project {
   createdAt: number;
   updatedAt: number;
   venue: Venue;
+  sections: Section[];
   performers: Performer[];
   sets: DrillSet[];
   music?: Music;
@@ -95,6 +112,18 @@ export function newId(): string {
   );
 }
 
+export function defaultSettings(): ProjectSettings {
+  return { showGrid: true, snap: 'step', showGhost: true, showPaths: true };
+}
+
+export function newSet(
+  name: string,
+  counts = DEFAULT_COUNTS,
+  positions: DrillSet['positions'] = {},
+): DrillSet {
+  return { id: newId(), name, counts, positions };
+}
+
 export function createProject(name: string, venue: Venue, now = Date.now()): Project {
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -103,15 +132,50 @@ export function createProject(name: string, venue: Venue, now = Date.now()): Pro
     createdAt: now,
     updatedAt: now,
     venue,
+    sections: [],
     performers: [],
-    sets: [],
-    settings: { showGrid: true },
+    sets: [newSet('Set 1')],
+    settings: defaultSettings(),
   };
 }
 
-/** Upgrades stored data to the current schema. Add steps here when SCHEMA_VERSION grows. */
+/**
+ * Upgrades stored data to the current schema. Add steps here when SCHEMA_VERSION grows.
+ * v1 (M0) -> v2 (M1): sections, at least one set, every performer positioned in every set, new settings.
+ */
 export function migrateProject(raw: Project): Project {
-  const p = { ...raw };
+  const p = { ...raw } as Project;
   if (!p.schemaVersion) p.schemaVersion = 1;
+  if (p.schemaVersion < 2) {
+    p.performers = (p.performers ?? []).map((pf) => ({ ...pf }));
+    const sections: Section[] = [];
+    for (const pf of p.performers) {
+      const key = pf.section ?? pf.instrument ?? 'default';
+      let sec = sections.find((s) => s.id === key);
+      if (!sec) {
+        sec = {
+          id: key,
+          name: key,
+          prefix: (pf.label.match(/^\D+/)?.[0] ?? 'P').slice(0, 3),
+          color: pf.color,
+        };
+        sections.push(sec);
+      }
+      pf.section = sec.id;
+    }
+    p.sections = sections;
+    p.sets = (p.sets ?? []).map((s) => ({
+      ...s,
+      counts: typeof s.counts === 'number' ? s.counts : DEFAULT_COUNTS,
+      positions: { ...(s.positions ?? {}) },
+    }));
+    if (p.sets.length === 0) p.sets.push(newSet('Set 1'));
+    const { w, h } = venueSize(p.venue);
+    for (const s of p.sets) {
+      for (const pf of p.performers) s.positions[pf.id] ??= { x: w / 2, y: h / 2 };
+    }
+    p.settings = { ...defaultSettings(), ...(p.settings ?? {}) };
+    p.schemaVersion = 2;
+  }
   return p;
 }
