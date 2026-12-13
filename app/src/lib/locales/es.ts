@@ -25,6 +25,7 @@ export const es: Record<string, string> = {
   'venue.stage': 'Tarima / arena',
   'venue.fieldDesc': '120 × 53 yardas',
   'venue.size': '{w} × {h} pasos (~{wm} × {hm} m)',
+  'editor.fit': 'Ajustar a la pantalla',
   'editor.placeholder': 'El editor de formaciones llega en M1.',
   'editor.zoomHint': 'Arrastra para mover, pellizca o usa la rueda para acercar.',
   'settings.title': 'Ajustes',

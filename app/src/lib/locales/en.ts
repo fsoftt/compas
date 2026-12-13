@@ -25,6 +25,7 @@ export const en: Record<string, string> = {
   'venue.stage': 'Stage / arena',
   'venue.fieldDesc': '120 × 53 yards',
   'venue.size': '{w} × {h} steps (~{wm} × {hm} m)',
+  'editor.fit': 'Fit to screen',
   'editor.placeholder': 'The formation editor arrives in M1.',
   'editor.zoomHint': 'Drag to pan, pinch or use the wheel to zoom.',
   'settings.title': 'Settings',

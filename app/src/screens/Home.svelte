@@ -177,8 +177,8 @@
 </section>
 
 {#if creating}
-  <div class="backdrop">
-    <form class="dialog card" role="dialog" aria-modal="true" onsubmit={create} data-testid="create-dialog">
+  <div class="backdrop" role="dialog" aria-modal="true" tabindex="-1">
+    <form class="dialog card" onsubmit={create} data-testid="create-dialog">
       <h2>{t('create.title')}</h2>
       <label class="field">
         <span>{t('create.name')}</span>
@@ -289,8 +289,8 @@
 {/if}
 
 {#if renaming}
-  <div class="backdrop">
-    <form class="dialog card" role="dialog" aria-modal="true" onsubmit={doRename}>
+  <div class="backdrop" role="dialog" aria-modal="true" tabindex="-1">
+    <form class="dialog card" onsubmit={doRename}>
       <h2>{t('project.rename')}</h2>
       <label class="field">
         <span>{t('create.name')}</span><input use:autofocus bind:value={renameValue} data-testid="rename-input" />

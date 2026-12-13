@@ -10,7 +10,6 @@
   let { id }: { id: string } = $props();
 
   let project = $state<Project | null>(null);
-  let missing = $state(false);
   let canvas = $state<HTMLCanvasElement>();
   let box = $state<HTMLDivElement>();
   let view: View = { scale: 1, ox: 0, oy: 0 };
@@ -21,7 +20,10 @@
   // svelte-ignore state_referenced_locally
   getProject(id).then((p) => {
     if (p) project = p;
-    else missing = true;
+    else {
+      // project deleted or bogus id: go back to the list without leaving a loop in history
+      location.replace('#/');
+    }
   });
 
   function css(name: string) {
@@ -105,6 +107,7 @@
     <h1 data-testid="project-title">{project?.name ?? ''}</h1>
     <button
       class="btn"
+      aria-label={t('editor.fit')}
       onclick={() => {
         fit();
         schedule();
@@ -113,9 +116,6 @@
       ⤢
     </button>
   </header>
-  {#if missing}
-    <p class="note">404</p>
-  {/if}
   <div class="canvas-box" bind:this={box}>
     <canvas bind:this={canvas} data-testid="venue-canvas"></canvas>
   </div>
@@ -163,8 +163,5 @@
     color: var(--muted);
     background: var(--surface);
     border-top: 1px solid var(--line);
-  }
-  .note {
-    padding: 16px;
   }
 </style>

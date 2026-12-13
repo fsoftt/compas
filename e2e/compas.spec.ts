@@ -66,6 +66,19 @@ test.describe('app', () => {
     });
   }
 
+  test('Escape closes the create dialog', async ({ page }) => {
+    await page.getByTestId('new-project').click();
+    await expect(page.getByTestId('name-input')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('create-dialog')).toHaveCount(0);
+  });
+
+  test('unknown project id returns to the list', async ({ page }) => {
+    await page.goto('/compas/app/#/p/does-not-exist');
+    await expect(page.getByTestId('empty')).toBeVisible();
+    await expect(page).toHaveURL(/#\/$/);
+  });
+
   test('rename project', async ({ page }) => {
     await page.getByTestId('new-project').click();
     await page.getByTestId('name-input').fill('Uno');
