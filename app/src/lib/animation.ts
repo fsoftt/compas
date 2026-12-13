@@ -239,6 +239,115 @@ export function trailsAt(
   return out;
 }
 
+/** Samples along a curved transition kept by the trail cache. Straight paths need only their two ends. */
+export const TRAIL_CURVE_SAMPLES = 16;
+
+interface Transition {
+  /** Interleaved x, y samples spaced evenly along the path's length, per performer. */
+  paths: Map<string, Float64Array>;
+}
+
+/**
+ * Trail positions without redoing path geometry every frame. The sampled polyline of each transition
+ * (arc-length parametrised, so eased or constant speed are both just a lookup) is built once, the first
+ * time a frame needs it, and reused until the project changes (make a new cache then).
+ */
+export class TrailCache {
+  /** Transitions built so far (test hook: stays constant while playing through the same one). */
+  builds = 0;
+  private trans = new Map<number, Transition>();
+
+  constructor(
+    private project: Project,
+    private tl: Timeline,
+    private easing: Easing = 'none',
+  ) {}
+
+  private transition(i: number): Transition {
+    let tr = this.trans.get(i);
+    if (tr) return tr;
+    this.builds++;
+    const paths = new Map<string, Float64Array>();
+    const prev = this.project.sets[i - 1];
+    const dest = this.project.sets[i];
+    if (prev && dest) {
+      for (const pf of this.project.performers) {
+        const a = prev.positions[pf.id];
+        const b = dest.positions[pf.id];
+        if (!a || !b) continue;
+        const c = curveCtrl(b);
+        if (!c) {
+          paths.set(pf.id, Float64Array.of(a.x, a.y, b.x, b.y));
+          continue;
+        }
+        const n = TRAIL_CURVE_SAMPLES;
+        const pts = new Float64Array((n + 1) * 2);
+        for (let k = 0; k <= n; k++) {
+          const q = pathPoint(a, b, c, k / n);
+          pts[k * 2] = q.x;
+          pts[k * 2 + 1] = q.y;
+        }
+        paths.set(pf.id, pts);
+      }
+    }
+    tr = { paths };
+    this.trans.set(i, tr);
+    return tr;
+  }
+
+  /** Where every performer is at count t (same result as positionAt, curves to within sampling error). */
+  positionsAt(t: number): Record<string, Pt> {
+    const at = setAt(this.tl, t);
+    const out: Record<string, Pt> = {};
+    const dest = this.project.sets[at.setIndex];
+    if (!dest) return out;
+    if (at.onSet) {
+      for (const pf of this.project.performers) {
+        const p = dest.positions[pf.id];
+        if (p) out[pf.id] = { x: p.x, y: p.y };
+      }
+      return out;
+    }
+    const tr = this.transition(at.setIndex);
+    let u = at.countInSet / this.tl.counts[at.setIndex];
+    u = Math.min(1, Math.max(0, u));
+    if (this.easing === 'ease') u = smoothstep(u);
+    for (const pf of this.project.performers) {
+      const pts = tr.paths.get(pf.id);
+      if (pts) {
+        const segs = pts.length / 2 - 1;
+        const f = u * segs;
+        const k = Math.min(segs - 1, Math.floor(f));
+        const w = f - k;
+        out[pf.id] = {
+          x: pts[k * 2] + (pts[k * 2 + 2] - pts[k * 2]) * w,
+          y: pts[k * 2 + 1] + (pts[k * 2 + 3] - pts[k * 2 + 1]) * w,
+        };
+      } else {
+        const b = dest.positions[pf.id];
+        if (b) out[pf.id] = { x: b.x, y: b.y };
+      }
+    }
+    return out;
+  }
+
+  /** Same shape as `trailsAt`: n samples dt counts apart, oldest first, ending at t. */
+  trailsAt(t: number, n: number, dt: number): Record<string, Pt[]> {
+    const out: Record<string, Pt[]> = {};
+    for (let k = n - 1; k >= 0; k--) {
+      const pos = this.positionsAt(Math.max(0, t - k * dt));
+      for (const id in pos) (out[id] ??= []).push(pos[id]);
+    }
+    return out;
+  }
+}
+
+/** Trail samples that suit the zoom: a zoomed-out crowd needs fewer points per trail (always spans ~4 counts). */
+export function trailSamples(scale: number): { n: number; dt: number } {
+  const n = scale < 3 ? 3 : scale < 8 ? 5 : 9;
+  return { n, dt: 4 / (n - 1) };
+}
+
 // ---- step size -----------------------------------------------------------------------------
 
 /** Standard stride: 8 steps per 5 yards, i.e. one step per count. */

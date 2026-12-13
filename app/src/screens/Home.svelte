@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { listProjects, saveProject, renameProject, deleteProject } from '../lib/storage';
+  import { listProjects, saveProject, renameProject } from '../lib/storage';
+  import { deleteProjectAndAudio } from '../lib/audioStore';
   import {
     createProject,
     defaultVenue,
@@ -106,7 +107,7 @@
     await refresh();
   }
   async function doDelete() {
-    if (deleting) await deleteProject(deleting.id);
+    if (deleting) await deleteProjectAndAudio(deleting.id);
     deleting = null;
     await refresh();
   }

@@ -28,6 +28,8 @@ export interface SceneInput {
   showGhost: boolean;
   showPaths: boolean;
   selBox: Rect | null;
+  /** Draw the rotate and scale handles of the selection box (hidden while curve handles are in use). */
+  transformHandles?: boolean;
   /** Screen-space marquee rectangle. */
   marquee: Rect | null;
   /** Playback / scrubbing: dots are drawn at `override` (the animated positions) and paths still lead to the set. */
@@ -125,20 +127,28 @@ export function drawScene(
     }
   }
 
-  // trails
+  // trails: one path per colour (sections share colours), so a big band costs a few strokes
   if (inp.trails) {
     ctx.lineWidth = 2;
     ctx.globalAlpha = 0.55;
+    const byColor = new Map<string, Pt[][]>();
     for (const pf of inp.performers) {
       const tr = inp.trails[pf.id];
       if (!tr || tr.length < 2) continue;
-      ctx.strokeStyle = pf.color;
+      const g = byColor.get(pf.color);
+      if (g) g.push(tr);
+      else byColor.set(pf.color, [tr]);
+    }
+    for (const [color, group] of byColor) {
+      ctx.strokeStyle = color;
       ctx.beginPath();
-      tr.forEach((p, i) => {
-        const s = S(p);
-        if (i) ctx.lineTo(s.x, s.y);
-        else ctx.moveTo(s.x, s.y);
-      });
+      for (const tr of group) {
+        for (let i = 0; i < tr.length; i++) {
+          const s = S(tr[i]);
+          if (i) ctx.lineTo(s.x, s.y);
+          else ctx.moveTo(s.x, s.y);
+        }
+      }
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
@@ -265,25 +275,29 @@ export function drawScene(
     ctx.closePath();
     ctx.stroke();
     ctx.setLineDash([]);
-    const h = selectionHandles(r, view);
-    const top = S({ x: r.x + r.w / 2, y: r.y });
-    const rot = S(h.rotate);
-    ctx.beginPath();
-    ctx.moveTo(top.x, top.y);
-    ctx.lineTo(rot.x, rot.y);
-    ctx.stroke();
-    for (const [pt, kind] of [
-      [rot, 'rot'],
-      [S(h.scale), 'scale'],
-    ] as const) {
-      ctx.fillStyle = pal.accent;
-      ctx.strokeStyle = '#000';
-      ctx.lineWidth = 2;
+    if (inp.transformHandles === false) {
+      // dashed box only
+    } else {
+      const h = selectionHandles(r, view);
+      const top = S({ x: r.x + r.w / 2, y: r.y });
+      const rot = S(h.rotate);
       ctx.beginPath();
-      if (kind === 'rot') ctx.arc(pt.x, pt.y, 12, 0, Math.PI * 2);
-      else ctx.rect(pt.x - 11, pt.y - 11, 22, 22);
-      ctx.fill();
+      ctx.moveTo(top.x, top.y);
+      ctx.lineTo(rot.x, rot.y);
       ctx.stroke();
+      for (const [pt, kind] of [
+        [rot, 'rot'],
+        [S(h.scale), 'scale'],
+      ] as const) {
+        ctx.fillStyle = pal.accent;
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        if (kind === 'rot') ctx.arc(pt.x, pt.y, 12, 0, Math.PI * 2);
+        else ctx.rect(pt.x - 11, pt.y - 11, 22, 22);
+        ctx.fill();
+        ctx.stroke();
+      }
     }
   }
 

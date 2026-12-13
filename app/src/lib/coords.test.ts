@@ -113,7 +113,10 @@ describe('direction words', () => {
     expect(text('es', street, 210, 12)[1]).toContain('a la derecha');
     expect(text('es', street, 190, 4)[0]).toContain('atrás');
     expect(text('es', street, 190, 4)[1]).toContain('a la izquierda');
-    expect(text('en', street, 210, 4)).toEqual(['10 steps (5.7 m) ahead of center', '4 steps (2.3 m) to the left']);
+    expect(text('en', street, 210, 4)).toEqual([
+      '10 steps (5.7 m) ahead of center',
+      '4 steps (2.3 m) to the left',
+    ]);
     expect(text('en', street, 200, 8)).toEqual(['At the middle of the route', 'On the street center line']);
   });
 });

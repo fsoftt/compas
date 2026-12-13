@@ -3,12 +3,15 @@
   import { formatPosition, setAt } from '../lib/animation';
   import { MAX_TEMPO, MIN_TEMPO, SPEEDS } from '../lib/player';
   import { t } from '../lib/settings.svelte';
+  import { MUSIC_MAX_RATE, MUSIC_MIN_RATE } from '../lib/audioEngine';
+  import Waveform from './Waveform.svelte';
 
   let {
     store,
     ontoggle,
     onclickprime,
-  }: { store: EditorStore; ontoggle: () => void; onclickprime: () => void } = $props();
+    wide = false,
+  }: { store: EditorStore; ontoggle: () => void; onclickprime: () => void; wide?: boolean } = $props();
 
   let optsOpen = $state(false);
   let rail = $state<HTMLDivElement>();
@@ -19,6 +22,23 @@
   const total = $derived(tl.total);
   const at = $derived(setAt(tl, store.time));
   const readout = $derived(formatPosition(at, tl, store.project.sets[at.setIndex]?.name ?? '', t));
+  const tempoSeg = $derived(store.tempo.segments[store.tempo.segmentAtMeasure(store.currentMeasure())]);
+  /** Measure numbers along the rail, spaced so they never touch. */
+  const mticks = $derived.by(() => {
+    const tm = store.tempo;
+    if (total <= 0 || railW <= 0) return [];
+    const m0 = Math.max(1, Math.ceil(tm.measureAtBeat(tm.countToBeat(0)) - 1e-9));
+    const m1 = Math.floor(tm.measureAtBeat(tm.countToBeat(total)) + 1e-9);
+    if (m1 < m0) return [];
+    let step = 1;
+    while ((railW / (m1 - m0 + 1)) * step < 30 && step < 4096) step *= 2;
+    const out: { m: number; f: number }[] = [];
+    for (let m = m0; m <= m1; m++) {
+      if ((m - 1) % step !== 0) continue;
+      out.push({ m, f: tm.countAtMeasure(m) / total });
+    }
+    return out;
+  });
   const frac = (c: number) => (total > 0 ? c / total : 0);
   const pxPerCount = $derived(total > 0 ? railW / total : 0);
 
@@ -81,8 +101,8 @@
   }
 
   function setTempo(v: string) {
-    const n = Math.round(Number(v));
-    if (Number.isFinite(n)) store.setSetting('tempo', Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, n)));
+    const n = Math.round(Number(v) * 10) / 10;
+    if (Number.isFinite(n)) store.setBpm(Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, n)));
   }
 </script>
 
@@ -153,6 +173,12 @@
     </button>
   </div>
 
+  {#if wide && store.peaks}
+    <div class="wavestrip" data-testid="wave-strip">
+      <Waveform {store} peaks={store.peaks} height={96} />
+    </div>
+  {/if}
+
   <div
     class="scrub"
     class:off={total <= 0}
@@ -172,6 +198,9 @@
   >
     <div class="rail" bind:this={rail} bind:clientWidth={railW}>
       <div class="bar"></div>
+      {#each mticks as k (k.m)}
+        <span class="mnum" style:left="{k.f * 100}%" data-testid="measure-num">{k.m}</span>
+      {/each}
       <div class="fill" style:width="{frac(store.time) * 100}%"></div>
       {#each store.project.sets as s, i (s.id)}
         {#if tl.hold[i] > 0}
@@ -213,7 +242,7 @@
         type="number"
         min={MIN_TEMPO}
         max={MAX_TEMPO}
-        value={store.project.settings.tempo}
+        value={tempoSeg.bpm}
         onchange={(e) => setTempo(e.currentTarget.value)}
         data-testid="tempo"
       />
@@ -226,7 +255,9 @@
         data-testid="speed"
       >
         {#each SPEEDS as s (s)}
-          <option value={s}>{s}×</option>
+          <option value={s} disabled={store.audioReady && (s < MUSIC_MIN_RATE || s > MUSIC_MAX_RATE)}>
+            {s}×
+          </option>
         {/each}
       </select>
     </label>
@@ -247,6 +278,30 @@
       />
       <span>{t('anim.metronome')}</span>
     </label>
+    <label class="field">
+      <span>{t('music.volClick')}</span>
+      <input
+        type="range"
+        min="0"
+        max="1"
+        step="0.05"
+        bind:value={store.clickVolume}
+        data-testid="vol-click"
+      />
+    </label>
+    {#if store.audioReady}
+      <label class="field">
+        <span>{t('music.volMusic')}</span>
+        <input
+          type="range"
+          min="0"
+          max="1"
+          step="0.05"
+          bind:value={store.musicVolume}
+          data-testid="vol-music"
+        />
+      </label>
+    {/if}
     <div class="field easing">
       <span>{t('anim.easing')}</span>
       <div class="seg">

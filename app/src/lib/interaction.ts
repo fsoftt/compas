@@ -24,6 +24,8 @@ export interface Host {
   pause(): void;
   /** Control handles of curved paths into the current set. */
   ctrlHandles(): { id: string; pt: Pt }[];
+  /** False while the Camino sheet is open: its curve diamonds would sit on the rotate and scale handles. */
+  transformHandles?(): boolean;
   /** Ask for a redraw (requestAnimationFrame, only when dirty). */
   invalidate(): void;
 }
@@ -116,7 +118,7 @@ export class Interaction {
 
   private selectionHandlePts(): Pt[] {
     const { store } = this.h;
-    if (store.selection.length < 2) return [];
+    if (store.selection.length < 2 || this.h.transformHandles?.() === false) return [];
     const b = store.selectionBounds();
     if (!b) return [];
     const hs = selectionHandles(b, this.h.getView());

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import '../editor/editor.css';
   import PerformersSheet from '../editor/PerformersSheet.svelte';
   import TransformSheet from '../editor/TransformSheet.svelte';
@@ -8,6 +8,7 @@
   import SetsStrip from '../editor/SetsStrip.svelte';
   import Transport from '../editor/Transport.svelte';
   import PathSheet from '../editor/PathSheet.svelte';
+  import MusicSheet from '../editor/MusicSheet.svelte';
   import { loadProject } from '../lib/recovery';
   import { venueSize } from '../lib/model';
   import { t, settings } from '../lib/settings.svelte';
@@ -26,19 +27,22 @@
   } from '../lib/viewport';
   import { drawVenue } from '../lib/venueRenderer';
   import { drawScene } from '../lib/sceneRenderer';
-  import { positionAt, setAt, trailsAt } from '../lib/animation';
+  import { positionAt, setAt, TrailCache, trailSamples } from '../lib/animation';
   import { Player } from '../lib/player';
   import { Metronome } from '../lib/metronome';
+  import { AudioEngine } from '../lib/audioEngine';
+  import { MusicController } from '../lib/musicController.svelte';
   import type { Project } from '../lib/model';
   import { EditorStore } from '../lib/editorState.svelte';
   import { Interaction, type Tool } from '../lib/interaction';
   import { shapeTargets, controlPoints, type ShapeState } from '../lib/shapeTool';
   import { formatReadout, readout } from '../lib/coords';
+  import { selectionHandles } from '../lib/hit';
   import { bounds, type Pt, type Rect } from '../lib/geometry';
 
   let { id }: { id: string } = $props();
 
-  type Sheet = 'performers' | 'transform' | 'shapes' | 'path' | 'view' | null;
+  type Sheet = 'performers' | 'transform' | 'shapes' | 'path' | 'view' | 'music' | null;
 
   let store = $state<EditorStore>();
   let canvas = $state<HTMLCanvasElement>();
@@ -56,12 +60,19 @@
   let preSheetView: View | null = null;
   let autoView: View | null = null;
   let lastFocus = 0;
-  const metronome = new Metronome();
+  const engine = new AudioEngine();
+  const metronome = new Metronome(engine);
+  let ctl = $state<MusicController>();
+  /** Room for the waveform strip under the canvas (a short landscape phone uses the music sheet instead). */
+  const wideQuery = matchMedia('(min-width: 900px) and (min-height: 521px)');
+  let wide = $state(wideQuery.matches);
   let player: Player | undefined;
   /** Plain (non-proxy) copy of the project, refreshed when `rev` changes: cheap to read every frame. */
   let plain: Project | undefined;
   let plainRev = -1;
-  const frameStats = { frames: 0, totalMs: 0, maxMs: 0 };
+  let trailCache: TrailCache | undefined;
+  let trailKey = '';
+  const frameStats = { frames: 0, totalMs: 0, maxMs: 0, times: [] as number[] };
 
   function snapshot(): Project {
     if (!plain || plainRev !== store!.rev) {
@@ -99,7 +110,16 @@
     const anim = !store.editable;
     const tlOpts = { tl: store.tl, easing: pj.settings.easing };
     const override = anim ? positionAt(pj, store.time, tlOpts) : (inter?.override ?? null);
-    const trails = anim && store.trails ? trailsAt(pj, store.time, 9, 0.5, tlOpts) : null;
+    let trails = null;
+    if (anim && store.trails) {
+      const key = `${plainRev}|${pj.settings.easing}`;
+      if (!trailCache || trailKey !== key) {
+        trailCache = new TrailCache(pj, store.tl, pj.settings.easing);
+        trailKey = key;
+      }
+      const ts = trailSamples(view.scale);
+      trails = trailCache.trailsAt(store.time, ts.n, ts.dt);
+    }
     const sel = new Set(store.selection);
     const curSet = Math.min(store.curSet, pj.sets.length - 1);
     let selBox = null;
@@ -129,6 +149,7 @@
       showGhost: p.settings.showGhost,
       showPaths: p.settings.showPaths,
       selBox,
+      transformHandles: sheet !== 'path',
       marquee: inter?.marquee ?? null,
       shape: shapeInput,
     });
@@ -136,6 +157,7 @@
     frameStats.frames++;
     frameStats.totalMs += ms;
     frameStats.maxMs = Math.max(frameStats.maxMs, ms);
+    if (frameStats.times.length < 2000) frameStats.times.push(ms);
   }
   const schedule = () => {
     if (!raf) raf = requestAnimationFrame(draw);
@@ -174,16 +196,63 @@
       ctrlHandles: () => $state.snapshot(store!.ctrlHandles()),
       /** Draw timing since the last call (ms) for the performance test. */
       perf: () => {
-        const r = { ...frameStats, avgMs: frameStats.frames ? frameStats.totalMs / frameStats.frames : 0 };
+        const sorted = [...frameStats.times].sort((a, b) => a - b);
+        const r = {
+          frames: frameStats.frames,
+          totalMs: frameStats.totalMs,
+          maxMs: frameStats.maxMs,
+          avgMs: frameStats.frames ? frameStats.totalMs / frameStats.frames : 0,
+          p95Ms: sorted.length ? sorted[Math.floor(sorted.length * 0.95)] : 0,
+        };
         frameStats.frames = frameStats.totalMs = frameStats.maxMs = 0;
+        frameStats.times = [];
         return r;
       },
       clicks: () => ({ ticks: metronome.ticks, accents: metronome.accents }),
+      clickLog: () => metronome.log.splice(0),
+      /** Audio engine state, sampled atomically with the animation clock (A/V sync tests). */
+      audio: () => {
+        const s = store!;
+        return {
+          loaded: engine.hasAudio,
+          ready: s.audioReady,
+          duration: engine.duration,
+          currentTime: engine.rawTime(),
+          running: engine.running,
+          paused: engine.el.paused,
+          failed: engine.failed,
+          rate: engine.el.playbackRate,
+          preservesPitch: engine.el.preservesPitch,
+          ctxState: engine.ctx?.state ?? 'none',
+          ctxTime: engine.ctx?.currentTime ?? 0,
+          resumable: engine.resumable(s.time, s.tempo.countToSec(s.time)),
+          latency: engine.latency(),
+          wall: performance.now(),
+          animSec: s.tempo.countToSec(s.time),
+          sample: player?.sample ? { ...player.sample } : null,
+          time: s.time,
+          peaks: s.peaks ? { levels: s.peaks.levels.length, duration: s.peaks.duration } : s.peaks,
+        };
+      },
       panBy(dx: number, dy: number) {
         view = { ...view, ox: view.ox + dx, oy: view.oy + dy };
         schedule();
       },
       shape: () => (shape ? $state.snapshot(shape) : null),
+      /** Rotate / scale handles of a multi-selection (page coordinates) and whether they are active. */
+      selectionHandles: () => {
+        const b = store!.selectionBounds();
+        if (!b || store!.selection.length < 2) return null;
+        const h = selectionHandles(b, view);
+        const r = canvas!.getBoundingClientRect();
+        const rot = worldToScreen(view, h.rotate.x, h.rotate.y);
+        const sc = worldToScreen(view, h.scale.x, h.scale.y);
+        return {
+          active: sheet !== 'path',
+          rotate: { x: r.left + rot.x, y: r.top + rot.y },
+          scale: { x: r.left + sc.x, y: r.top + sc.y },
+        };
+      },
       select: (ids: string[]) => store!.select(ids),
       state: () => {
         const s = store!;
@@ -204,6 +273,11 @@
           anim: setAt(s.tl, s.time),
           animPositions: positionAt($state.snapshot(s.project) as Project, s.time),
           settings: $state.snapshot(s.project.settings),
+          music: $state.snapshot(s.music),
+          measureLabels: [...s.setMeasureLabels],
+          arrive: [...s.tl.arrive],
+          musicVolume: s.musicVolume,
+          clickVolume: s.clickVolume,
         };
       },
     };
@@ -229,6 +303,8 @@
     });
     ro.observe(box);
     exposeHook();
+    const onWide = () => (wide = wideQuery.matches);
+    wideQuery.addEventListener('change', onWide);
 
     const onKey = (e: KeyboardEvent) => {
       const tgt = e.target as HTMLElement;
@@ -306,9 +382,11 @@
       removeEventListener('pagehide', onHide);
       document.removeEventListener('visibilitychange', onVis);
       ro.disconnect();
+      wideQuery.removeEventListener('change', onWide);
       offInter?.();
       player?.stop();
-      metronome.close();
+      ctl?.dispose();
+      engine.close();
       cancelAnimationFrame(raf);
       void store?.flush();
       delete (window as unknown as { __compas?: unknown }).__compas;
@@ -334,6 +412,7 @@
       playing: () => s.playing,
       pause: () => s.pause(),
       ctrlHandles: () => s.ctrlHandles(),
+      transformHandles: () => sheet !== 'path',
       getShape: () => (sheet === 'shapes' ? shape : null),
       setShape: (sh) => {
         shape = sh;
@@ -351,20 +430,40 @@
 
   function togglePlay() {
     if (!store) return;
-    if (!store.playing && store.metronome) metronome.prime();
+    if (!store.playing && (store.metronome || engine.hasAudio)) metronome.prime();
     store.togglePlay();
   }
   // the clock runs in requestAnimationFrame while playing
   $effect(() => {
     if (!store) return;
     const playing = store.playing;
-    player ??= new Player(store, metronome);
-    if (playing) player.start();
-    else player.stop();
+    player ??= new Player(store, engine, metronome);
+    // start / stop read the clock and the tempo map: those must not re-run this effect
+    const pl = player;
+    untrack(() => (playing ? pl.start() : pl.stop()));
   });
   // no editing sheets while playing or between sets
   $effect(() => {
-    if (store && !store.editable && sheet && sheet !== 'view') sheet = null;
+    if (store && !store.editable && sheet && sheet !== 'view' && sheet !== 'music') sheet = null;
+  });
+
+  // load the project's saved audio once
+  $effect(() => {
+    if (!store || ctl) return;
+    ctl = new MusicController(store, engine);
+    void ctl.init();
+  });
+  $effect(() => {
+    if (store) engine.setMusicVolume(store.musicVolume);
+  });
+  $effect(() => {
+    if (store) engine.setClickVolume(store.clickVolume);
+  });
+  // paused: keep the audio's playhead on the animation's
+  $effect(() => {
+    if (!store || !store.audioReady || store.playing) return;
+    const sec = store.tempo.countToSec(store.time);
+    if (!engine.resumable(store.time, sec)) engine.seek(sec);
   });
 
   // redraw when anything visible changes
@@ -578,6 +677,8 @@
           <PathSheet {store} />
         {:else if sheet === 'view'}
           <ViewSheet {store} onfit={fit} />
+        {:else if sheet === 'music' && ctl}
+          <MusicSheet {store} {ctl} {engine} {wide} />
         {/if}
       </aside>
     {/if}
@@ -589,6 +690,8 @@
       class:sel={tool === 'pan'}
       aria-pressed={tool === 'pan'}
       onclick={() => (tool = 'pan')}
+      title={t('tool.pan')}
+      aria-label={t('tool.pan')}
       data-testid="tool-pan"
     >
       ✥<small>{t('tool.pan')}</small>
@@ -598,6 +701,8 @@
       class:sel={tool === 'select'}
       aria-pressed={tool === 'select'}
       onclick={() => (tool = 'select')}
+      title={t('tool.select')}
+      aria-label={t('tool.select')}
       data-testid="tool-select"
     >
       ⬚<small>{t('tool.select')}</small>
@@ -607,6 +712,8 @@
       class:sel={sheet === 'performers'}
       disabled={!store?.editable}
       onclick={() => toggleSheet('performers')}
+      title={t('tool.performers')}
+      aria-label={t('tool.performers')}
       data-testid="open-performers"
     >
       ●<small>{t('tool.performers')}</small>
@@ -616,6 +723,8 @@
       class:sel={sheet === 'transform'}
       disabled={!store?.editable}
       onclick={() => toggleSheet('transform')}
+      title={t('tool.transform')}
+      aria-label={t('tool.transform')}
       data-testid="open-transform"
     >
       ⟳<small>{t('tool.transform')}</small>
@@ -625,6 +734,8 @@
       class:sel={sheet === 'shapes'}
       disabled={!store?.editable}
       onclick={() => toggleSheet('shapes')}
+      title={t('tool.shapes')}
+      aria-label={t('tool.shapes')}
       data-testid="open-shapes"
     >
       ◠<small>{t('tool.shapes')}</small>
@@ -634,14 +745,28 @@
       class:sel={sheet === 'path'}
       disabled={!store?.editable}
       onclick={() => toggleSheet('path')}
+      title={t('tool.path')}
+      aria-label={t('tool.path')}
       data-testid="open-path"
     >
       ⤳<small>{t('tool.path')}</small>
     </button>
     <button
       class="tbtn"
+      class:sel={sheet === 'music'}
+      onclick={() => toggleSheet('music')}
+      title={t('tool.music')}
+      aria-label={t('tool.music')}
+      data-testid="open-music"
+    >
+      ♪<small>{t('tool.music')}</small>
+    </button>
+    <button
+      class="tbtn"
       class:sel={sheet === 'view'}
       onclick={() => toggleSheet('view')}
+      title={t('tool.view')}
+      aria-label={t('tool.view')}
       data-testid="open-view"
     >
       ☰<small>{t('tool.view')}</small>
@@ -649,7 +774,7 @@
   </div>
 
   <div class="timearea">
-    {#if store}<Transport {store} ontoggle={togglePlay} onclickprime={() => metronome.prime()} />{/if}
+    {#if store}<Transport {store} {wide} ontoggle={togglePlay} onclickprime={() => metronome.prime()} />{/if}
   </div>
 
   <div class="setsarea">
@@ -759,12 +884,22 @@
     grid-area: tools;
     min-width: 0;
     display: flex;
-    justify-content: space-around;
     gap: 2px;
     padding: 4px 6px;
     background: var(--surface);
     border-top: 1px solid var(--line);
     overflow: auto;
+    scrollbar-width: none;
+  }
+  /* buttons share the row when it fits and scroll when it does not ("space-around" would clip the first ones) */
+  .tools :global(.tbtn) {
+    flex: 1 0 auto;
+    min-width: 52px;
+  }
+  .tools :global(.tbtn small) {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    text-align: center;
   }
   .setsarea {
     grid-area: sets;
@@ -776,17 +911,25 @@
   }
   @media (min-width: 900px) {
     .editor {
-      grid-template-columns: 76px minmax(0, 1fr) 230px;
+      grid-template-columns: 88px minmax(0, 1fr) 230px;
       grid-template-rows: auto minmax(0, 1fr) auto;
       grid-template-areas: 'head head head' 'tools canvas sets' 'tools time sets';
     }
     .tools {
       flex-direction: column;
-      justify-content: flex-start;
       gap: 6px;
-      padding: 8px 6px;
+      padding: 8px 4px;
       border-top: 0;
       border-right: 1px solid var(--line);
+    }
+    .tools :global(.tbtn) {
+      flex: none;
+      min-width: 0;
+      width: 100%;
+      padding: 2px 2px;
+    }
+    .tools :global(.tbtn small) {
+      font-size: 0.68rem;
     }
     .setsarea {
       display: flex;
@@ -804,6 +947,29 @@
     .info {
       left: auto;
       right: 8px;
+    }
+  }
+  /* phone in landscape: a compact two-column rail, icons only (names are in the tooltips) */
+  @media (min-width: 900px) and (max-height: 520px) {
+    .editor {
+      grid-template-columns: 104px minmax(0, 1fr) 230px;
+    }
+    .tools {
+      display: grid;
+      grid-template-columns: repeat(2, 44px);
+      grid-auto-rows: 44px;
+      justify-content: center;
+      align-content: start;
+      gap: 4px;
+    }
+    .tools :global(.tbtn) {
+      min-height: 44px;
+      height: 44px;
+      width: 44px;
+      border-radius: 12px;
+    }
+    .tools :global(.tbtn small) {
+      display: none;
     }
   }
 </style>
