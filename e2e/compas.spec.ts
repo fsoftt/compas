@@ -66,6 +66,38 @@ test.describe('app', () => {
     });
   }
 
+  test('dialog traps focus and returns it to the opener', async ({ page }) => {
+    const fab = page.getByTestId('new-project');
+    await fab.focus();
+    await fab.click();
+    const dialog = page.getByTestId('create-dialog');
+    await expect(dialog).toBeVisible();
+    const inside = () => dialog.evaluate((d) => d.contains(document.activeElement));
+    for (let i = 0; i < 14; i++) {
+      await page.keyboard.press('Tab');
+      expect(await inside()).toBe(true);
+    }
+    for (let i = 0; i < 14; i++) {
+      await page.keyboard.press('Shift+Tab');
+      expect(await inside()).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(fab).toBeFocused();
+  });
+
+  test('rename dialog returns focus to the row menu button', async ({ page }) => {
+    await page.getByTestId('new-project').click();
+    await page.getByTestId('create-submit').click();
+    await page.getByTestId('back').click();
+    const menu = page.getByTestId('project-menu');
+    await menu.click();
+    await page.getByTestId('rename').click();
+    await expect(page.getByTestId('rename-input')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeFocused();
+  });
+
   test('Escape closes the create dialog', async ({ page }) => {
     await page.getByTestId('new-project').click();
     await expect(page.getByTestId('name-input')).toBeFocused();

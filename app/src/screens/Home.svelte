@@ -10,6 +10,7 @@
   } from '../lib/model';
   import { t, settings } from '../lib/settings.svelte';
   import { go } from '../lib/router.svelte';
+  import { focusTrap } from '../lib/focusTrap';
 
   let projects = $state<Project[]>([]);
   let loaded = $state(false);
@@ -23,6 +24,8 @@
   let renaming = $state<Project | null>(null);
   let renameValue = $state('');
   let deleting = $state<Project | null>(null);
+  let opener: HTMLElement | null = null;
+  const getOpener = () => opener;
 
   async function refresh() {
     projects = await listProjects();
@@ -141,7 +144,10 @@
             class="btn icon"
             aria-label="menu"
             data-testid="project-menu"
-            onclick={() => (menuFor = menuFor === p.id ? null : p.id)}
+            onclick={(e) => {
+              opener = e.currentTarget;
+              menuFor = menuFor === p.id ? null : p.id;
+            }}
           >
             ⋮
           </button>
@@ -173,16 +179,30 @@
     </ul>
   {/if}
 
-  <button class="fab btn primary" onclick={openCreate} data-testid="new-project">+ {t('home.new')}</button>
+  <button
+    class="fab btn primary"
+    onclick={(e) => {
+      opener = e.currentTarget;
+      openCreate();
+    }}
+    data-testid="new-project"
+  >
+    + {t('home.new')}
+  </button>
 </section>
 
 {#if creating}
-  <div class="backdrop" role="dialog" aria-modal="true" tabindex="-1">
+  <div class="backdrop" role="dialog" aria-modal="true" tabindex="-1" use:focusTrap={getOpener}>
     <form class="dialog card" onsubmit={create} data-testid="create-dialog">
       <h2>{t('create.title')}</h2>
       <label class="field">
         <span>{t('create.name')}</span>
-        <input use:autofocus bind:value={name} placeholder={t('create.namePlaceholder')} data-testid="name-input" />
+        <input
+          use:autofocus
+          bind:value={name}
+          placeholder={t('create.namePlaceholder')}
+          data-testid="name-input"
+        />
       </label>
       <div class="field">
         <span>{t('create.venue')}</span>
@@ -289,11 +309,15 @@
 {/if}
 
 {#if renaming}
-  <div class="backdrop" role="dialog" aria-modal="true" tabindex="-1">
+  <div class="backdrop" role="dialog" aria-modal="true" tabindex="-1" use:focusTrap={getOpener}>
     <form class="dialog card" onsubmit={doRename}>
       <h2>{t('project.rename')}</h2>
       <label class="field">
-        <span>{t('create.name')}</span><input use:autofocus bind:value={renameValue} data-testid="rename-input" />
+        <span>{t('create.name')}</span><input
+          use:autofocus
+          bind:value={renameValue}
+          data-testid="rename-input"
+        />
       </label>
       <div class="actions">
         <button type="button" class="btn" onclick={() => (renaming = null)}>{t('common.cancel')}</button>
@@ -304,7 +328,7 @@
 {/if}
 
 {#if deleting}
-  <div class="backdrop">
+  <div class="backdrop" use:focusTrap={getOpener}>
     <div class="dialog card" role="alertdialog" aria-modal="true" data-testid="confirm-dialog">
       <p>{t('project.deleteConfirm', { name: deleting.name })}</p>
       <div class="actions">
