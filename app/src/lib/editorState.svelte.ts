@@ -241,6 +241,9 @@ export class EditorStore {
   nudgeOffset(ms: number) {
     this.setOffset(this.music.offset + ms / 1000);
   }
+  setPlayIntro(on: boolean) {
+    this.updateMusic((mu) => void (mu.playIntro = on));
+  }
   setCountUnit(u: 1 | 0.5) {
     this.updateMusic((mu) => void (mu.countUnit = u));
   }

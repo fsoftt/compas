@@ -7,6 +7,7 @@ import {
   hideOpts,
   loadFixture,
   openMusic,
+  tab,
   setup,
   showOpts,
   wave,
@@ -69,7 +70,7 @@ test.describe('music', () => {
 
   test('tap tempo needs 4 taps and averages them; applying sets the tempo', async ({ page }) => {
     await openProject(page, 'street', 'M3 tap');
-    await openMusic(page);
+    await tab(page, 'tempo');
     await page.evaluate(() => {
       const w = window as unknown as { __t: number; __real: () => number };
       w.__real = performance.now.bind(performance);
@@ -96,7 +97,7 @@ test.describe('music', () => {
 
   test('tempo changes, meter, count unit; segments are listed and removable', async ({ page }) => {
     await openProject(page, 'street', 'M3 map');
-    await openMusic(page);
+    await tab(page, 'tempo');
     await page.getByTestId('change-measure').fill('3');
     await page.getByTestId('change-bpm').fill('60');
     await page.getByTestId('change-beats').fill('3');
@@ -138,7 +139,7 @@ test.describe('music', () => {
     expect((await state(page)).sets[1].counts).toBe(16);
     // half-beat counts: 8 counts per measure
     await page.getByTestId('set-edit').click(); // close the set panel (it covers the tools on a phone)
-    await openMusic(page);
+    await tab(page, 'tempo');
     await page.getByTestId('count-unit-half').click();
     await expect.poll(async () => (await state(page)).measureLabels[1]).toBe('3');
   });
@@ -158,7 +159,7 @@ test.describe('music', () => {
     expect(s.sets[1]).toMatchObject({ counts: 32, anchorMeasure: 9 });
     expect(s.measureLabels).toEqual(['1', '9', '13']);
     // a 3/4 meter from measure 3: measure 9 now comes after 8 + 6 x 3 beats
-    await openMusic(page);
+    await tab(page, 'tempo');
     await page.getByTestId('change-measure').fill('3');
     await page.getByTestId('change-bpm').fill('120');
     await page.getByTestId('change-beats').fill('3');
@@ -209,6 +210,7 @@ test.describe('music', () => {
   test('suggest tempo finds the click track tempo (suggestion only)', async ({ page }) => {
     await openProject(page, 'street', 'M3 suggest');
     await loadFixture(page);
+    await tab(page, 'tempo');
     await page.getByTestId('music-suggest').click();
     await expect(page.getByTestId('music-suggestion')).toContainText('120', { timeout: 15000 });
     expect(Math.abs((await state(page)).music.segments[0].bpm - 120)).toBeLessThan(0.5);
@@ -315,8 +317,10 @@ test.describe('music', () => {
 
   test('reload keeps the audio, its peaks and the tempo map (OPFS)', async ({ page }) => {
     await setup(page);
+    await tab(page, 'tempo');
     await page.getByTestId('music-bpm').fill('96');
     await page.getByTestId('music-bpm').blur();
+    await tab(page, 'audio');
     await page.getByTestId('offset-plus').click();
     await expect.poll(async () => (await state(page)).save).toBe('saved');
     const name = await page.evaluate(async () => {

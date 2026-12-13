@@ -654,7 +654,13 @@
     {/if}
 
     {#if store && sheet}
-      <aside class="sheet card" bind:this={sheetEl} data-testid="sheet" aria-label={t(`sheet.${sheet}`)}>
+      <aside
+        class="sheet card"
+        class:musicwide={sheet === 'music'}
+        bind:this={sheetEl}
+        data-testid="sheet"
+        aria-label={t(`sheet.${sheet}`)}
+      >
         <button
           class="close"
           aria-label={t('common.close')}
@@ -945,6 +951,9 @@
       width: 340px;
       top: 8px;
       max-height: none;
+    }
+    .sheet.musicwide {
+      width: min(600px, 62%);
     }
     .info {
       left: auto;

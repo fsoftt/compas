@@ -112,6 +112,8 @@ export interface Music {
   offset: number;
   /** Beats per count: 1 = "1 conteo = 1 tiempo", 0.5 = "1 conteo = 1/2 tiempo". */
   countUnit: 1 | 0.5;
+  /** Play from the very start of the audio (the silence before measure 1 included) instead of the first downbeat. */
+  playIntro?: boolean;
   segments: TempoSegment[];
 }
 

@@ -79,3 +79,8 @@ export async function hideOpts(page: Page) {
 export async function waveReady(page: Page) {
   await expect.poll(async () => (await wave(page))?.loud ?? 0, { timeout: 10000 }).toBeGreaterThan(20);
 }
+/** Open the music sheet on a tab (audio | tempo | settings). */
+export async function tab(page: Page, name: 'audio' | 'tempo' | 'settings') {
+  await openMusic(page);
+  await page.getByTestId(`music-tab-${name}`).click();
+}

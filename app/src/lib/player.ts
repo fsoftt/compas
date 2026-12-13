@@ -51,7 +51,9 @@ export class Player {
       this.engine.ended = false;
       this.engine.failed = false;
       this.engine.smoother.reset();
-      void this.engine.start(s.tempo.countToSec(s.time), this.rate(), s.time);
+      // with "play intro" a start from the top plays the audio from its very beginning; the dots wait for measure 1
+      const intro = !!s.music.playIntro && s.time <= 1e-9;
+      void this.engine.start(intro ? 0 : s.tempo.countToSec(s.time), this.rate(), intro ? undefined : s.time);
     }
     this.raf = requestAnimationFrame(this.frame);
   }
@@ -122,7 +124,7 @@ export class Player {
         to = this.audioMode ? 0 : to - total;
         this.lastClick = 0;
         if (this.audioMode) {
-          void eng.start(tempo.countToSec(0), rate);
+          eng.loopSeek(tempo.countToSec(0), rate);
         }
       } else {
         to = total;

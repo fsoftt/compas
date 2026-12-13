@@ -273,4 +273,10 @@ export const en: Record<string, string> = {
   'music.anchorRelease': 'Release',
   'music.anchorBroken':
     'Cannot reach measure {m}: it falls before the end of the previous set. Shorten earlier sets or release the anchor.',
+  'music.tab.audio': 'Audio',
+  'music.tab.tempo': 'Tempo',
+  'music.tab.settings': 'Settings',
+  'music.playIntro': 'Play intro',
+  'music.playIntroHelp':
+    'Pressing play at the start plays the audio from its very beginning (silence before measure 1 included). Off: starts at the first downbeat.',
 };

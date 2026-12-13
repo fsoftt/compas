@@ -275,4 +275,10 @@ export const es: Record<string, string> = {
   'music.anchorRelease': 'Soltar',
   'music.anchorBroken':
     'No llega al compás {m}: queda antes del final del set anterior. Acorta sets anteriores o suelta el ancla.',
+  'music.tab.audio': 'Audio',
+  'music.tab.tempo': 'Tempo',
+  'music.tab.settings': 'Ajustes',
+  'music.playIntro': 'Reproducir intro',
+  'music.playIntroHelp':
+    'Al dar play desde el inicio, suena el audio desde su comienzo (con el silencio antes del compás 1). Apagado: empieza en el primer tiempo.',
 };
