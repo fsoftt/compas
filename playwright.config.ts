@@ -12,7 +12,20 @@ export default defineConfig({
     timeout: 120_000,
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
-    { name: 'mobile', use: { ...devices['Pixel 7'] } },
+    { name: 'desktop', testIgnore: /sync\.spec/, use: { ...devices['Desktop Chrome'] } },
+    { name: 'mobile', testIgnore: /sync\.spec/, use: { ...devices['Pixel 7'] } },
+    // audio/animation clock sync is measured on its own, after everything else, one project at a time
+    {
+      name: 'sync-desktop',
+      testMatch: /sync\.spec/,
+      dependencies: ['desktop', 'mobile'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'sync-mobile',
+      testMatch: /sync\.spec/,
+      dependencies: ['sync-desktop'],
+      use: { ...devices['Pixel 7'] },
+    },
   ],
 });

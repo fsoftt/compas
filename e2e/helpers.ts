@@ -114,4 +114,18 @@ export class Finger {
     await this.send('touchEnd', []);
     await this.page.waitForTimeout(80);
   }
+  /** Two fingers around c, spreading from r0 to r1. */
+  async pinch(c: Pt, r0: number, r1: number, steps = 10) {
+    const at = (r: number) => [
+      { x: c.x - r, y: c.y, id: 0 },
+      { x: c.x + r, y: c.y, id: 1 },
+    ];
+    await this.send('touchStart', at(r0));
+    for (let i = 1; i <= steps; i++) {
+      await this.send('touchMove', at(r0 + ((r1 - r0) * i) / steps));
+      await this.page.waitForTimeout(16);
+    }
+    await this.send('touchEnd', []);
+    await this.page.waitForTimeout(80);
+  }
 }

@@ -265,7 +265,7 @@ export const es: Record<string, string> = {
   'music.volume': 'Volumen',
   'music.volMusic': 'Música',
   'music.volClick': 'Clic',
-  'music.measureShort': 'c',
+  'music.measureShort': 'c.',
   'music.setStarts': 'Empieza en el compás {m}',
   'music.anchorAt': 'Anclar al compás',
   'music.anchor': 'Anclar',

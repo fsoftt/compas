@@ -61,7 +61,7 @@ describe('tempo suggestion', () => {
   it.each([100, 132, 76, 150])('finds %i bpm in a click track', (bpm) => {
     const est = estimateBpm(clickTrack(bpm, 30), 44100)!;
     expect(est).toBeDefined();
-    expect(Math.abs(est.bpm - bpm)).toBeLessThan(1);
+    expect(Math.abs(est.bpm - bpm)).toBeLessThan(0.5);
     expect(est.confidence).toBeGreaterThan(2);
   });
   it('works when the first beat is late and the sample rate differs', () => {

@@ -263,7 +263,7 @@ export const en: Record<string, string> = {
   'music.volume': 'Volume',
   'music.volMusic': 'Music',
   'music.volClick': 'Click',
-  'music.measureShort': 'm',
+  'music.measureShort': 'm.',
   'music.setStarts': 'Starts at measure {m}',
   'music.anchorAt': 'Anchor to measure',
   'music.anchor': 'Anchor',

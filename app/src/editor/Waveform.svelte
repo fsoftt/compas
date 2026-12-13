@@ -266,6 +266,7 @@
   function up(e: PointerEvent) {
     const p = pts.get(e.pointerId);
     pts.delete(e.pointerId);
+    if (mode === 'marker' && e.type === 'pointerup') store.setOffset(secOf(local(e).x));
     if (mode === 'pan' && !moved && p) {
       const c = tempo.secToCount(secOf(p.x));
       store.scrubTo(Math.max(0, c));

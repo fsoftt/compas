@@ -24,6 +24,8 @@ export class Player {
   private audioMode = false;
   /** Audio time (seconds) handed to the output now; the reference for scheduling clicks. */
   fedSec = 0;
+  /** Test hook: the last frame's clocks, taken together (rAF time, raw audio time, animation time in audio seconds). */
+  sample: { wall: number; audio: number; anim: number } | undefined;
 
   constructor(
     private store: EditorStore,
@@ -107,6 +109,8 @@ export class Player {
       this.scheduleClicks(to, rate);
     }
     s.seek(to);
+    if (this.audioMode)
+      this.sample = { wall: now, audio: eng.rawTime() - eng.latency(), anim: tempo.countToSec(to) };
     if (to >= total && !wrapped) s.playing = false;
     else this.raf = requestAnimationFrame(this.frame);
   };

@@ -64,6 +64,13 @@
 <div class="stack music" data-testid="music-sheet">
   <h2>{t('sheet.music')}</h2>
 
+  {#if !wide && store.peaks}
+    <div class="wavewrap" data-testid="wave-sticky">
+      <Waveform {store} peaks={store.peaks} height={120} />
+    </div>
+    <p class="muted small">{t('music.waveHint')}</p>
+  {/if}
+
   <section class="blk" data-testid="music-audio">
     <h3>{t('music.audio')}</h3>
     <input
@@ -113,11 +120,6 @@
     {#if ctl.large}<p class="warn" data-testid="music-large">{t('music.large')}</p>{/if}
     <p class="muted small">{t('music.private')}</p>
   </section>
-
-  {#if !wide && store.peaks}
-    <Waveform {store} peaks={store.peaks} height={120} />
-    <p class="muted small">{t('music.waveHint')}</p>
-  {/if}
 
   <section class="blk" data-testid="music-tempo">
     <h3>{t('music.tempoMap')}</h3>
@@ -363,6 +365,15 @@
   }
   .blk h3 {
     font-size: 0.95rem;
+  }
+  /* the waveform stays in view while the controls below it scroll (mark the first beat while it plays) */
+  .wavewrap {
+    position: sticky;
+    top: -14px;
+    z-index: 2;
+    margin: 0 -14px;
+    padding: 8px 14px 6px;
+    background: var(--surface);
   }
   .hidden {
     display: none;

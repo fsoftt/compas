@@ -74,8 +74,18 @@ export function estimateBpm(samples: Float32Array, sampleRate: number): BpmEstim
     }
   }
   if (!bestBpm) return undefined;
+  // refine: the centre of the plateau of near-best tempos around the winner
+  let top = 0;
+  const fine: { bpm: number; score: number }[] = [];
+  for (let bpm = bestBpm - 1; bpm <= bestBpm + 1.0001; bpm += 0.05) {
+    const score = gridScore(env, (ENV_RATE * 60) / bpm);
+    fine.push({ bpm, score });
+    top = Math.max(top, score);
+  }
+  const plateau = fine.filter((f) => f.score >= top * 0.97);
+  const refined = plateau.reduce((a, f) => a + f.bpm, 0) / plateau.length;
   const mean = total / count;
-  return { bpm: Math.round(bestBpm * 10) / 10, confidence: mean > 0 ? best / mean : 0 };
+  return { bpm: Math.round(refined * 10) / 10, confidence: mean > 0 ? best / mean : 0 };
 }
 
 /** Test and demo helper: a mono click track (short decaying bursts) at a constant tempo. */

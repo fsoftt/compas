@@ -216,6 +216,7 @@
           latency: engine.latency(),
           wall: performance.now(),
           animSec: s.tempo.countToSec(s.time),
+          sample: player?.sample ? { ...player.sample } : null,
           time: s.time,
           peaks: s.peaks ? { levels: s.peaks.levels.length, duration: s.peaks.duration } : s.peaks,
         };
