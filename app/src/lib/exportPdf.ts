@@ -60,7 +60,10 @@ class Ctx {
     readonly t: (k: string, p?: Record<string, string | number>) => string,
   ) {}
   private ok = new Map<string, string>();
-  /** Text the font can encode. */
+  /**
+   * Text the font can encode. Characters outside WinAnsi (emoji, symbols) are dropped, not shown as "?"; a
+   * text made only of such characters becomes a single "?" so the cell is never blank.
+   */
   safe(s: string, f: PDFFont = this.font): string {
     let out = '';
     for (const ch of s.normalize('NFC')) {
@@ -71,13 +74,15 @@ class Ctx {
           f.encodeText(ch);
           r = ch;
         } catch {
-          r = '?';
+          r = '';
         }
         this.ok.set(key, r);
       }
       out += r;
     }
-    return out;
+    if (out.length === s.length) return out;
+    out = out.replace(/ {2,}/g, ' ').trim();
+    return out || (s.trim() ? '?' : '');
   }
   text(
     page: PDFPage,
@@ -294,13 +299,13 @@ export async function buildSheetsPdf(
       }
       page.drawRectangle({ x: M, y: y - 16, width: W - 2 * M, height: 16, color: hex('#e9e6f7') });
       const hy = y - 12;
-      const col = (k: string, x: number) =>
-        ctx.text(page!, ctx.t(k), x + 2, hy, 8, { bold: true, maxW: 100 });
-      col('sheet.col.set', colX.set);
-      col('sheet.col.counts', colX.cnt);
-      col('sheet.col.coord', colX.coord);
-      col('sheet.col.step', colX.step);
-      col('sheet.col.map', colX.map);
+      const col = (k: string, x: number, next: number) =>
+        ctx.text(page!, ctx.t(k), x + 2, hy, 8, { bold: true, maxW: next - x - 3 });
+      col('sheet.col.set', colX.set, colX.cnt);
+      col('sheet.col.counts', colX.cnt, colX.coord);
+      col('sheet.col.coord', colX.coord, colX.step);
+      col('sheet.col.step', colX.step, colX.map);
+      col('sheet.col.map', colX.map, W - M);
       y -= 18;
     };
     header(true);

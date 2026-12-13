@@ -69,6 +69,17 @@ describe('PDF generation', () => {
     const bytes = await buildSheetsPdf(p, { kind: 'all' }, opts);
     expect(await text(bytes)).toContain(hexOf('Señal'.replace('ñ', 'ñ')));
   });
+  it('drops emoji instead of printing question marks; an emoji-only name still shows something', async () => {
+    const p = make('stage', 2, 2);
+    p.performers[0].label = 'Ñú😀';
+    p.performers[1].label = '🎺';
+    p.sets[1].name = 'Entrada 🎉 final';
+    const out = await text(await buildSheetsPdf(p, { kind: 'all' }, opts));
+    expect(out).toContain(hexOf('Ñú'));
+    expect(out).not.toContain(hexOf('Ñú?'));
+    expect(out).toContain(hexOf('Entrada final'));
+    expect(out).toContain(hexOf('?'));
+  });
   it('overview: one landscape page per set', async () => {
     const p = make('field', 4, 5);
     const bytes = await buildOverviewPdf(p, { ...opts, paths: true });
