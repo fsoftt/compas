@@ -1,7 +1,9 @@
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** Default counts to arrive at a set. */
 export const DEFAULT_COUNTS = 16;
+/** Default playback tempo (counts per minute). */
+export const DEFAULT_TEMPO = 120;
 
 /** One "8 to 5" step = 22.5 inches. */
 export const METERS_PER_STEP = 0.5715;
@@ -53,16 +55,25 @@ export interface Performer {
   color: string;
 }
 
+export type PathKind = 'straight' | 'curve';
+
+/** Position of a performer in a set, plus how they get here from the previous set. */
 export interface SetPosition {
   x: number;
   y: number;
-  path?: 'straight' | 'curve';
+  /** Path from the previous set to this one. Default straight. */
+  path?: PathKind;
+  /** Quadratic Bezier control point of the incoming path (used when path is 'curve'). */
+  ctrl?: { x: number; y: number };
 }
 
 export interface DrillSet {
   id: string;
   name: string;
+  /** Counts of movement to arrive at this set from the previous one (ignored for the first set). */
   counts: number;
+  /** Counts of marking time in place after arriving, before moving on to the next set. */
+  hold: number;
   startMeasure?: number;
   positions: Record<string, SetPosition>;
 }
@@ -75,11 +86,17 @@ export interface Music {
 
 export type SnapMode = 'off' | 'step' | 'half';
 
+/** none: constant step size (real marching). ease: smooth start and stop. */
+export type Easing = 'none' | 'ease';
+
 export interface ProjectSettings {
   showGrid: boolean;
   snap: SnapMode;
   showGhost: boolean;
   showPaths: boolean;
+  /** Playback tempo in beats (counts) per minute. M3 replaces this with the music's tempo map. */
+  tempo: number;
+  easing: Easing;
   [key: string]: unknown;
 }
 
@@ -113,7 +130,7 @@ export function newId(): string {
 }
 
 export function defaultSettings(): ProjectSettings {
-  return { showGrid: true, snap: 'step', showGhost: true, showPaths: true };
+  return { showGrid: true, snap: 'step', showGhost: true, showPaths: true, tempo: DEFAULT_TEMPO, easing: 'none' };
 }
 
 export function newSet(
@@ -121,7 +138,7 @@ export function newSet(
   counts = DEFAULT_COUNTS,
   positions: DrillSet['positions'] = {},
 ): DrillSet {
-  return { id: newId(), name, counts, positions };
+  return { id: newId(), name, counts, hold: 0, positions };
 }
 
 export function createProject(name: string, venue: Venue, now = Date.now()): Project {
@@ -142,6 +159,7 @@ export function createProject(name: string, venue: Venue, now = Date.now()): Pro
 /**
  * Upgrades stored data to the current schema. Add steps here when SCHEMA_VERSION grows.
  * v1 (M0) -> v2 (M1): sections, at least one set, every performer positioned in every set, new settings.
+ * v2 (M1) -> v3 (M2): hold counts per set, tempo and easing settings. Paths default to straight (nothing to add).
  */
 export function migrateProject(raw: Project): Project {
   const p = { ...raw } as Project;
@@ -176,6 +194,11 @@ export function migrateProject(raw: Project): Project {
     }
     p.settings = { ...defaultSettings(), ...(p.settings ?? {}) };
     p.schemaVersion = 2;
+  }
+  if (p.schemaVersion < 3) {
+    p.sets = p.sets.map((s) => ({ ...s, hold: typeof s.hold === 'number' && s.hold >= 0 ? s.hold : 0 }));
+    p.settings = { ...defaultSettings(), ...p.settings };
+    p.schemaVersion = 3;
   }
   return p;
 }

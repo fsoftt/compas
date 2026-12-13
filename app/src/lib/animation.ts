@@ -1,0 +1,280 @@
+import type { Pt } from './geometry';
+import type { Easing, DrillSet, Project, SetPosition } from './model';
+
+/** Small tolerance when comparing counts (they are integers; time is fractional). */
+const EPS = 1e-9;
+
+export interface Timeline {
+  /** Count at which each set is reached (first set at 0). */
+  arrive: number[];
+  /** Count at which the move into each set begins (= previous arrive + previous hold). */
+  moveStart: number[];
+  /** Counts of movement into each set (0 for the first). */
+  counts: number[];
+  hold: number[];
+  /** End of the show: arrival at the last set plus its hold. */
+  total: number;
+}
+
+const whole = (n: unknown, min: number) =>
+  typeof n === 'number' && Number.isFinite(n) ? Math.max(min, Math.round(n)) : min;
+
+/**
+ * Set i (i > 0) is reached `counts` after the previous set's hold ends; the first set sits at count 0.
+ * `hold` counts of marking time in place follow every arrival.
+ */
+export function buildTimeline(sets: Pick<DrillSet, 'counts' | 'hold'>[]): Timeline {
+  const arrive: number[] = [];
+  const moveStart: number[] = [];
+  const counts: number[] = [];
+  const hold: number[] = [];
+  let t = 0;
+  sets.forEach((s, i) => {
+    const h = whole(s.hold, 0);
+    const c = i === 0 ? 0 : whole(s.counts, 1);
+    const start = i === 0 ? 0 : arrive[i - 1] + hold[i - 1];
+    moveStart.push(start);
+    counts.push(c);
+    hold.push(h);
+    t = start + c;
+    arrive.push(t);
+  });
+  const last = sets.length - 1;
+  return { arrive, moveStart, counts, hold, total: last >= 0 ? arrive[last] + hold[last] : 0 };
+}
+
+export interface SetAt {
+  /** Set being reached (during a move) or sitting on (arrived / holding). */
+  setIndex: number;
+  /** Counts into the move toward `setIndex` (counts when arrived; 0 for the first set). */
+  countInSet: number;
+  /** Counts spent marking time after arriving. */
+  hold: number;
+  /** True when every performer stands exactly on `setIndex`'s positions (arrived or holding). */
+  onSet: boolean;
+}
+
+export function clampTime(tl: Timeline, t: number): number {
+  return Math.min(tl.total, Math.max(0, Number.isFinite(t) ? t : 0));
+}
+
+export function setAt(tl: Timeline, t: number): SetAt {
+  t = clampTime(tl, t);
+  const n = tl.arrive.length;
+  if (n === 0) return { setIndex: 0, countInSet: 0, hold: 0, onSet: true };
+  // last set already reached
+  let i = 0;
+  while (i + 1 < n && tl.arrive[i + 1] <= t + EPS) i++;
+  if (t <= tl.arrive[i] + tl.hold[i] + EPS) {
+    return {
+      setIndex: i,
+      countInSet: tl.counts[i],
+      hold: Math.max(0, t - tl.arrive[i]),
+      onSet: true,
+    };
+  }
+  const next = i + 1; // moving toward it
+  return { setIndex: next, countInSet: t - tl.moveStart[next], hold: 0, onSet: false };
+}
+
+/** Next/previous whole count, clamped to the show. */
+export const nextCount = (tl: Timeline, t: number) => clampTime(tl, Math.floor(t + EPS) + 1);
+export const prevCount = (tl: Timeline, t: number) => clampTime(tl, Math.ceil(t - EPS) - 1);
+
+/** Time of the next set arrival after t (or the end), and of the previous one (or 0). */
+export function nextSetTime(tl: Timeline, t: number): number {
+  return tl.arrive.find((a) => a > t + EPS) ?? tl.total;
+}
+export function prevSetTime(tl: Timeline, t: number): number {
+  for (let i = tl.arrive.length - 1; i >= 0; i--) if (tl.arrive[i] < t - EPS) return tl.arrive[i];
+  return 0;
+}
+/** Set arrival closest to t. */
+export function nearestSet(tl: Timeline, t: number): number {
+  let best = 0;
+  tl.arrive.forEach((a, i) => {
+    if (Math.abs(a - t) < Math.abs(tl.arrive[best] - t)) best = i;
+  });
+  return best;
+}
+
+// ---- paths ---------------------------------------------------------------------------------
+
+const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
+export const smoothstep = (u: number) => u * u * (3 - 2 * u);
+
+export function quad(a: Pt, c: Pt, b: Pt, u: number): Pt {
+  const k = 1 - u;
+  return {
+    x: k * k * a.x + 2 * k * u * c.x + u * u * b.x,
+    y: k * k * a.y + 2 * k * u * c.y + u * u * b.y,
+  };
+}
+
+const SAMPLES = 24;
+
+/** Arc length of the quadratic Bezier a-c-b (polyline approximation, error well under 0.1%). */
+export function quadLength(a: Pt, c: Pt, b: Pt): number {
+  let len = 0;
+  let p = a;
+  for (let i = 1; i <= SAMPLES; i++) {
+    const q = quad(a, c, b, i / SAMPLES);
+    len += Math.hypot(q.x - p.x, q.y - p.y);
+    p = q;
+  }
+  return len;
+}
+
+/** Point at fraction `u` of the path's length (so a curve is walked at constant speed). */
+export function pathPoint(a: Pt, b: Pt, ctrl: Pt | undefined, u: number): Pt {
+  if (!ctrl) return { x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u) };
+  if (u <= 0) return { ...a };
+  if (u >= 1) return { ...b };
+  const cum = [0];
+  let p = a;
+  for (let i = 1; i <= SAMPLES; i++) {
+    const q = quad(a, ctrl, b, i / SAMPLES);
+    cum.push(cum[i - 1] + Math.hypot(q.x - p.x, q.y - p.y));
+    p = q;
+  }
+  const target = u * cum[SAMPLES];
+  let k = 1;
+  while (k < SAMPLES && cum[k] < target) k++;
+  const seg = cum[k] - cum[k - 1];
+  const f = seg > 0 ? (target - cum[k - 1]) / seg : 0;
+  return quad(a, ctrl, b, (k - 1 + f) / SAMPLES);
+}
+
+/** The control point of a curved incoming path, when there is one. */
+export const curveCtrl = (to: SetPosition | undefined): Pt | undefined =>
+  to?.path === 'curve' && to.ctrl ? to.ctrl : undefined;
+
+/** Where to start a curve: bowed to one side of the straight line, by a quarter of its length. */
+export function defaultCtrl(a: Pt, b: Pt): Pt {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy);
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  if (len < 1e-6) return { x: mid.x, y: mid.y - 4 };
+  const bow = Math.max(2, len * 0.25);
+  return { x: mid.x + (dy / len) * bow, y: mid.y - (dx / len) * bow };
+}
+
+export interface PositionOpts {
+  easing?: Easing;
+  tl?: Timeline;
+}
+
+/** Position of one performer between two sets at fraction u of the counts. */
+export function lerpPosition(from: Pt, to: SetPosition, u: number, easing: Easing = 'none'): Pt {
+  const k = easing === 'ease' ? smoothstep(Math.min(1, Math.max(0, u))) : u;
+  return pathPoint(from, to, curveCtrl(to), k);
+}
+
+/** Where every performer is at (fractional) count t. */
+export function positionAt(project: Project, t: number, opts: PositionOpts = {}): Record<string, Pt> {
+  const tl = opts.tl ?? buildTimeline(project.sets);
+  const easing = opts.easing ?? project.settings.easing ?? 'none';
+  const at = setAt(tl, t);
+  const out: Record<string, Pt> = {};
+  const dest = project.sets[at.setIndex];
+  if (!dest) return out;
+  if (at.onSet) {
+    for (const pf of project.performers) {
+      const p = dest.positions[pf.id];
+      if (p) out[pf.id] = { x: p.x, y: p.y };
+    }
+    return out;
+  }
+  const prev = project.sets[at.setIndex - 1];
+  const u = at.countInSet / tl.counts[at.setIndex];
+  for (const pf of project.performers) {
+    const b = dest.positions[pf.id];
+    const a = prev?.positions[pf.id];
+    if (b && a) out[pf.id] = lerpPosition(a, b, u, easing);
+    else if (b) out[pf.id] = { x: b.x, y: b.y };
+  }
+  return out;
+}
+
+/** The recent past of every performer: `n` samples, `dt` counts apart, oldest first, ending at t. */
+export function trailsAt(
+  project: Project,
+  t: number,
+  n: number,
+  dt: number,
+  opts: PositionOpts = {},
+): Record<string, Pt[]> {
+  const tl = opts.tl ?? buildTimeline(project.sets);
+  const out: Record<string, Pt[]> = {};
+  for (let k = n - 1; k >= 0; k--) {
+    const pos = positionAt(project, Math.max(0, t - k * dt), { ...opts, tl });
+    for (const [id, p] of Object.entries(pos)) (out[id] ??= []).push(p);
+  }
+  return out;
+}
+
+// ---- step size -----------------------------------------------------------------------------
+
+/** Standard stride: 8 steps per 5 yards, i.e. one step per count. */
+export const STANDARD_STRIDE = 1;
+/** Largest comfortable stride: "6 to 5" = 8/6 steps per count. Beyond it the move is flagged. */
+export const MAX_STRIDE = 8 / 6;
+
+export type StepLevel = 'still' | 'ok' | 'fast' | 'over';
+
+export interface StepInfo {
+  /** Path length in steps. */
+  distance: number;
+  counts: number;
+  /** Steps per count (1 = the standard 8 to 5). */
+  stride: number;
+  /** Step size as "x to 5" (x steps per 5 yards), null when standing still. */
+  per5: number | null;
+  /** still: no movement; ok: up to 8 to 5; fast: up to the max; over: faster than the max (warning). */
+  level: StepLevel;
+}
+
+export function stepInfo(from: Pt, to: SetPosition, counts: number, maxStride = MAX_STRIDE): StepInfo {
+  const c = curveCtrl(to);
+  const distance = c ? quadLength(from, c, to) : Math.hypot(to.x - from.x, to.y - from.y);
+  const n = Math.max(1, counts);
+  const stride = distance / n;
+  const level: StepLevel =
+    distance < 1e-6 ? 'still' : stride <= STANDARD_STRIDE + 1e-9 ? 'ok' : stride <= maxStride + 1e-9 ? 'fast' : 'over';
+  return { distance, counts: n, stride, per5: stride > 1e-9 ? 8 / stride : null, level };
+}
+
+/** Step size of every performer for the transition into set `i` (empty for the first set). */
+export function stepInfos(project: Project, i: number, maxStride = MAX_STRIDE): Record<string, StepInfo> {
+  const out: Record<string, StepInfo> = {};
+  const prev = project.sets[i - 1];
+  const dest = project.sets[i];
+  if (!prev || !dest) return out;
+  for (const pf of project.performers) {
+    const a = prev.positions[pf.id];
+    const b = dest.positions[pf.id];
+    if (a && b) out[pf.id] = stepInfo(a, b, dest.counts, maxStride);
+  }
+  return out;
+}
+
+export const overMaxCount = (infos: Record<string, StepInfo>) =>
+  Object.values(infos).filter((s) => s.level === 'over').length;
+
+type T = (key: string, params?: Record<string, string | number>) => string;
+
+const r1 = (n: number) => String(Math.round(n * 10) / 10);
+
+/** "8 to 5 (1 step per count)", "mark time" ... using keys `anim.step.*`. */
+export function formatStep(s: StepInfo, t: T): string {
+  if (s.per5 === null) return t('anim.step.still');
+  return t('anim.step.value', { per5: r1(s.per5), stride: r1(s.stride) });
+}
+
+/** Readout "Set 3 · count 5/16" (or "Set 3 · hold 2/4", "Set 1 · start"). */
+export function formatPosition(a: SetAt, tl: Timeline, name: string, t: T): string {
+  if (a.setIndex === 0 && a.hold === 0) return t('anim.readout.start', { name });
+  if (a.hold > 0) return t('anim.readout.hold', { name, n: Math.ceil(a.hold - EPS), of: tl.hold[a.setIndex] });
+  return t('anim.readout.count', { name, n: Math.ceil(a.countInSet - EPS), of: tl.counts[a.setIndex] });
+}
