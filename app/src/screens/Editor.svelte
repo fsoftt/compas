@@ -6,6 +6,8 @@
   import ShapesSheet from '../editor/ShapesSheet.svelte';
   import ViewSheet from '../editor/ViewSheet.svelte';
   import SetsStrip from '../editor/SetsStrip.svelte';
+  import Transport from '../editor/Transport.svelte';
+  import PathSheet from '../editor/PathSheet.svelte';
   import { loadProject } from '../lib/recovery';
   import { venueSize } from '../lib/model';
   import { t, settings } from '../lib/settings.svelte';
@@ -24,6 +26,10 @@
   } from '../lib/viewport';
   import { drawVenue } from '../lib/venueRenderer';
   import { drawScene } from '../lib/sceneRenderer';
+  import { positionAt, setAt, trailsAt } from '../lib/animation';
+  import { Player } from '../lib/player';
+  import { Metronome } from '../lib/metronome';
+  import type { Project } from '../lib/model';
   import { EditorStore } from '../lib/editorState.svelte';
   import { Interaction, type Tool } from '../lib/interaction';
   import { shapeTargets, controlPoints, type ShapeState } from '../lib/shapeTool';
@@ -32,7 +38,7 @@
 
   let { id }: { id: string } = $props();
 
-  type Sheet = 'performers' | 'transform' | 'shapes' | 'view' | null;
+  type Sheet = 'performers' | 'transform' | 'shapes' | 'path' | 'view' | null;
 
   let store = $state<EditorStore>();
   let canvas = $state<HTMLCanvasElement>();
@@ -50,6 +56,20 @@
   let preSheetView: View | null = null;
   let autoView: View | null = null;
   let lastFocus = 0;
+  const metronome = new Metronome();
+  let player: Player | undefined;
+  /** Plain (non-proxy) copy of the project, refreshed when `rev` changes: cheap to read every frame. */
+  let plain: Project | undefined;
+  let plainRev = -1;
+  const frameStats = { frames: 0, totalMs: 0, maxMs: 0 };
+
+  function snapshot(): Project {
+    if (!plain || plainRev !== store!.rev) {
+      plain = $state.snapshot(store!.project) as Project;
+      plainRev = store!.rev;
+    }
+    return plain;
+  }
 
   // svelte-ignore state_referenced_locally
   loadProject(id).then((p) => {
@@ -64,7 +84,9 @@
     if (!canvas || !store || !size.w) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+    const t0 = performance.now();
     const p = store.project;
+    const pj = snapshot();
     const pal = {
       bg: css('--bg'),
       surface: css('--surface-2'),
@@ -73,10 +95,15 @@
       text: css('--text'),
     };
     drawVenue(ctx, p.venue, view, size.w, size.h, devicePixelRatio, pal, p.settings.showGrid);
-    const override = inter?.override ?? null;
+    // playing or between sets: dots follow the clock and the canvas is read only
+    const anim = !store.editable;
+    const tlOpts = { tl: store.tl, easing: pj.settings.easing };
+    const override = anim ? positionAt(pj, store.time, tlOpts) : (inter?.override ?? null);
+    const trails = anim && store.trails ? trailsAt(pj, store.time, 9, 0.5, tlOpts) : null;
     const sel = new Set(store.selection);
+    const curSet = Math.min(store.curSet, pj.sets.length - 1);
     let selBox = null;
-    if (store.selection.length > 1) {
+    if (!anim && store.selection.length > 1) {
       const pos = store.positions();
       selBox = bounds(store.selection.filter((i) => pos[i]).map((i) => override?.[i] ?? pos[i]));
     }
@@ -89,17 +116,25 @@
       };
     }
     drawScene(ctx, view, devicePixelRatio, pal, {
-      performers: p.performers,
-      set: store.set,
-      prevSet: store.prevSet,
+      performers: pj.performers,
+      set: pj.sets[curSet],
+      prevSet: curSet > 0 ? pj.sets[curSet - 1] : undefined,
       selection: sel,
       override,
+      anim,
+      trails,
+      ctrlOverride: inter?.ctrlOverride ?? null,
+      ctrlHandles: anim ? [] : store.ctrlHandles(),
       showGhost: p.settings.showGhost,
       showPaths: p.settings.showPaths,
       selBox,
       marquee: inter?.marquee ?? null,
       shape: shapeInput,
     });
+    const ms = performance.now() - t0;
+    frameStats.frames++;
+    frameStats.totalMs += ms;
+    frameStats.maxMs = Math.max(frameStats.maxMs, ms);
   }
   const schedule = () => {
     if (!raf) raf = requestAnimationFrame(draw);
@@ -134,6 +169,15 @@
         return screenToWorld(view, x - r.left, y - r.top);
       },
       view: () => ({ ...view }),
+      seek: (t: number) => store!.scrubTo(t),
+      ctrlHandles: () => $state.snapshot(store!.ctrlHandles()),
+      /** Draw timing since the last call (ms) for the performance test. */
+      perf: () => {
+        const r = { ...frameStats, avgMs: frameStats.frames ? frameStats.totalMs / frameStats.frames : 0 };
+        frameStats.frames = frameStats.totalMs = frameStats.maxMs = 0;
+        return r;
+      },
+      clicks: () => ({ ticks: metronome.ticks, accents: metronome.accents }),
       panBy(dx: number, dy: number) {
         view = { ...view, ox: view.ox + dx, oy: view.oy + dy };
         schedule();
@@ -152,6 +196,13 @@
           save: s.save,
           rotated: Math.abs(view.rot) > 0.1,
           size: { ...size },
+          time: s.time,
+          total: s.total,
+          playing: s.playing,
+          editable: s.editable,
+          anim: setAt(s.tl, s.time),
+          animPositions: positionAt($state.snapshot(s.project) as Project, s.time),
+          settings: $state.snapshot(s.project.settings),
         };
       },
     };
@@ -182,8 +233,16 @@
       const tgt = e.target as HTMLElement;
       const typing = tgt.closest('input, textarea, select, [contenteditable]') !== null;
       if (e.code === 'Space' && !typing && inter) {
-        inter.spaceDown = e.type === 'keydown';
-        if (e.type === 'keydown') e.preventDefault();
+        e.preventDefault(); // also stops a focused button from "clicking" on Space
+        if (e.repeat) return;
+        if (e.type === 'keydown') {
+          inter.spaceDown = true;
+          inter.spacePanned = false;
+        } else {
+          inter.spaceDown = false;
+          // Space alone plays / pauses; Space held while dragging pans (handled in Interaction)
+          if (!inter.spacePanned) togglePlay();
+        }
         return;
       }
       if (e.type === 'keydown' && e.key === 'Escape' && store) {
@@ -212,6 +271,16 @@
       } else if ((k === 'delete' || k === 'backspace') && store.selection.length) {
         e.preventDefault();
         store.removeSelected();
+      } else if (k === 'home') {
+        e.preventDefault();
+        store.scrubTo(0);
+      } else if (k === 'end') {
+        e.preventDefault();
+        store.scrubTo(store.total);
+      } else if ((k === 'arrowleft' || k === 'arrowright') && !store.selection.length) {
+        e.preventDefault();
+        if (k === 'arrowleft') store.prevCount();
+        else store.nextCount();
       } else if (k.startsWith('arrow') && store.selection.length && inter) {
         e.preventDefault();
         const amount = (store.project.settings.snap === 'half' ? 0.5 : 1) * (e.shiftKey ? 4 : 1);
@@ -237,6 +306,8 @@
       document.removeEventListener('visibilitychange', onVis);
       ro.disconnect();
       offInter?.();
+      player?.stop();
+      metronome.close();
       cancelAnimationFrame(raf);
       void store?.flush();
       delete (window as unknown as { __compas?: unknown }).__compas;
@@ -258,6 +329,10 @@
       },
       limits,
       tool: () => tool,
+      editable: () => s.editable,
+      playing: () => s.playing,
+      pause: () => s.pause(),
+      ctrlHandles: () => s.ctrlHandles(),
       getShape: () => (sheet === 'shapes' ? shape : null),
       setShape: (sh) => {
         shape = sh;
@@ -273,10 +348,32 @@
     schedule();
   });
 
+  function togglePlay() {
+    if (!store) return;
+    if (!store.playing && store.metronome) metronome.prime();
+    store.togglePlay();
+  }
+  // the clock runs in requestAnimationFrame while playing
+  $effect(() => {
+    if (!store) return;
+    const playing = store.playing;
+    player ??= new Player(store, metronome);
+    if (playing) player.start();
+    else player.stop();
+  });
+  // no editing sheets while playing or between sets
+  $effect(() => {
+    if (store && !store.editable && sheet && sheet !== 'view') sheet = null;
+  });
+
   // redraw when anything visible changes
   $effect(() => {
     void settings.theme;
     if (store) {
+      void store.time;
+      void store.trails;
+      void store.editable;
+      void store.project.settings.easing;
       void store.rev;
       void store.selection.length;
       void store.curSet;
@@ -394,7 +491,7 @@
         class="btn icon"
         aria-label={t('editor.undo')}
         title="Ctrl+Z"
-        disabled={!store.canUndo}
+        disabled={!store.canUndo || !store.editable}
         onclick={() => store!.undo()}
         data-testid="undo"
       >
@@ -404,7 +501,7 @@
         class="btn icon"
         aria-label={t('editor.redo')}
         title="Ctrl+Shift+Z"
-        disabled={!store.canRedo}
+        disabled={!store.canRedo || !store.editable}
         onclick={() => store!.redo()}
         data-testid="redo"
       >
@@ -419,7 +516,11 @@
 
     {#if store}
       <div class="info" data-testid="info">
-        {#if coord}
+        {#if !store.editable}
+          <div data-testid="readonly-note">
+            {store.playing ? t('anim.playingHint') : t('anim.readonly')}
+          </div>
+        {:else if coord}
           <div data-testid="coords">{coord[0]}</div>
           <div>{coord[1]}</div>
         {:else if store.selection.length > 1}
@@ -456,6 +557,8 @@
             canvasSize={() => size}
             onclose={() => (sheet = null)}
           />
+        {:else if sheet === 'path'}
+          <PathSheet {store} />
         {:else if sheet === 'view'}
           <ViewSheet {store} onfit={fit} />
         {/if}
@@ -485,6 +588,7 @@
     <button
       class="tbtn"
       class:sel={sheet === 'performers'}
+      disabled={!store?.editable}
       onclick={() => toggleSheet('performers')}
       data-testid="open-performers"
     >
@@ -493,6 +597,7 @@
     <button
       class="tbtn"
       class:sel={sheet === 'transform'}
+      disabled={!store?.editable}
       onclick={() => toggleSheet('transform')}
       data-testid="open-transform"
     >
@@ -501,10 +606,20 @@
     <button
       class="tbtn"
       class:sel={sheet === 'shapes'}
+      disabled={!store?.editable}
       onclick={() => toggleSheet('shapes')}
       data-testid="open-shapes"
     >
       ◠<small>{t('tool.shapes')}</small>
+    </button>
+    <button
+      class="tbtn"
+      class:sel={sheet === 'path'}
+      disabled={!store?.editable}
+      onclick={() => toggleSheet('path')}
+      data-testid="open-path"
+    >
+      ⤳<small>{t('tool.path')}</small>
     </button>
     <button
       class="tbtn"
@@ -514,6 +629,10 @@
     >
       ☰<small>{t('tool.view')}</small>
     </button>
+  </div>
+
+  <div class="timearea">
+    {#if store}<Transport {store} ontoggle={togglePlay} onclickprime={() => metronome.prime()} />{/if}
   </div>
 
   <div class="setsarea">
@@ -527,8 +646,8 @@
     min-height: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto auto;
-    grid-template-areas: 'head' 'canvas' 'tools' 'sets';
+    grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+    grid-template-areas: 'head' 'canvas' 'tools' 'time' 'sets';
   }
   header {
     grid-area: head;
@@ -623,11 +742,15 @@
     grid-area: sets;
     min-width: 0;
   }
+  .timearea {
+    grid-area: time;
+    min-width: 0;
+  }
   @media (min-width: 900px) {
     .editor {
       grid-template-columns: 76px minmax(0, 1fr) 230px;
-      grid-template-rows: auto minmax(0, 1fr);
-      grid-template-areas: 'head head head' 'tools canvas sets';
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      grid-template-areas: 'head head head' 'tools canvas sets' 'tools time sets';
     }
     .tools {
       flex-direction: column;

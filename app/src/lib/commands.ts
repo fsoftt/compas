@@ -1,6 +1,6 @@
 import type { Pt } from './geometry';
 import type { Command } from './history';
-import type { DrillSet, Performer, Project, Section } from './model';
+import type { DrillSet, Performer, PathKind, Project, Section, SetPosition } from './model';
 
 /** `setId`: the set a command changes, so undo/redo can jump there instead of changing something off-screen. */
 export type ProjectCommand = Command<Project> & { setId?: string };
@@ -213,6 +213,52 @@ export function setCounts(id: string, counts: number): ProjectCommand {
       const s = p.sets.find((x) => x.id === id);
       if (s) s.counts = before;
     },
+  };
+}
+
+export function setHold(id: string, hold: number): ProjectCommand {
+  let before = 0;
+  return {
+    label: 'setHold',
+    setId: id,
+    apply(p) {
+      const s = p.sets.find((x) => x.id === id);
+      if (!s) return;
+      before = s.hold;
+      s.hold = hold;
+    },
+    revert(p) {
+      const s = p.sets.find((x) => x.id === id);
+      if (s) s.hold = before;
+    },
+  };
+}
+
+export type PathState = Pick<SetPosition, 'path' | 'ctrl'>;
+export interface PathChange {
+  id: string;
+  from: PathState;
+  to: PathState;
+}
+
+function applyPath(pos: SetPosition | undefined, st: PathState) {
+  if (!pos) return;
+  if (st.path && st.path !== 'straight') pos.path = st.path as PathKind;
+  else delete pos.path;
+  if (st.ctrl) pos.ctrl = { x: st.ctrl.x, y: st.ctrl.y };
+  else delete pos.ctrl;
+}
+
+/** Change how performers walk into a set: straight or curved, and the curve's control point. */
+export function setPaths(setId: string, changes: PathChange[], label = 'path', mergeKey?: string): ProjectCommand {
+  const all = changes.map((c) => ({ id: c.id, from: { ...c.from }, to: { ...c.to } }));
+  const find = (p: Project) => p.sets.find((s) => s.id === setId);
+  return {
+    label,
+    setId,
+    mergeKey,
+    apply: (p) => all.forEach((c) => applyPath(find(p)?.positions[c.id], c.to)),
+    revert: (p) => all.forEach((c) => applyPath(find(p)?.positions[c.id], c.from)),
   };
 }
 

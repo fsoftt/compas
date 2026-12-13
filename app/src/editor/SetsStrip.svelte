@@ -9,6 +9,9 @@
 
   let chips = $state<HTMLDivElement>();
   $effect(() => {
+    if (!store.editable) open = false;
+  });
+  $effect(() => {
     void store.curSet;
     confirming = false;
   });
@@ -42,6 +45,7 @@
   <button
     class="tbtn"
     aria-label={t('sets.add')}
+    disabled={!store.editable}
     title={t('sets.add')}
     onclick={() => store.addSet()}
     data-testid="set-add"
@@ -54,6 +58,7 @@
     aria-label={t('sets.edit')}
     title={t('sets.edit')}
     aria-expanded={open}
+    disabled={!store.editable}
     onclick={() => (open = !open)}
     data-testid="set-edit"
   >
@@ -81,6 +86,17 @@
           value={store.set.counts}
           onchange={(e) => store.setCounts(Number(e.currentTarget.value))}
           data-testid="set-counts"
+        />
+      </label>
+      <label class="field">
+        <span>{t('sets.hold')}</span>
+        <input
+          type="number"
+          min="0"
+          max="999"
+          value={store.set.hold}
+          onchange={(e) => store.setHold(Number(e.currentTarget.value))}
+          data-testid="set-hold"
         />
       </label>
       <div class="btns">
