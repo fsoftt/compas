@@ -74,7 +74,13 @@ export interface DrillSet {
   counts: number;
   /** Counts of marking time in place after arriving, before moving on to the next set. */
   hold: number;
+  /** First set only: the measure the whole show starts on (default 1). */
   startMeasure?: number;
+  /**
+   * Later sets: the measure whose downbeat this set must land on. Kept when the tempo map or earlier counts
+   * change (the counts of the move into the set are recomputed); dropped when the director types counts.
+   */
+  anchorMeasure?: number;
   positions: Record<string, SetPosition>;
 }
 

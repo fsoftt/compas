@@ -242,8 +242,10 @@ export function renameSet(id: string, name: string): ProjectCommand {
   };
 }
 
+/** Typed counts: the set no longer follows an anchor. */
 export function setCounts(id: string, counts: number): ProjectCommand {
   let before = 0;
+  let anchor: number | undefined;
   return {
     label: 'setCounts',
     setId: id,
@@ -251,11 +253,41 @@ export function setCounts(id: string, counts: number): ProjectCommand {
       const s = p.sets.find((x) => x.id === id);
       if (!s) return;
       before = s.counts;
+      anchor = s.anchorMeasure;
       s.counts = counts;
+      delete s.anchorMeasure;
     },
     revert(p) {
       const s = p.sets.find((x) => x.id === id);
-      if (s) s.counts = before;
+      if (!s) return;
+      s.counts = before;
+      if (anchor !== undefined) s.anchorMeasure = anchor;
+    },
+  };
+}
+
+/** Pin a later set to a measure: stores the anchor and the counts that make it land there now. Undefined removes the pin. */
+export function setAnchorMeasure(id: string, measure: number | undefined, counts?: number): ProjectCommand {
+  let beforeCounts = 0;
+  let beforeAnchor: number | undefined;
+  return {
+    label: 'anchorSet',
+    setId: id,
+    apply(p) {
+      const s = p.sets.find((x) => x.id === id);
+      if (!s) return;
+      beforeCounts = s.counts;
+      beforeAnchor = s.anchorMeasure;
+      if (measure === undefined) delete s.anchorMeasure;
+      else s.anchorMeasure = measure;
+      if (counts !== undefined) s.counts = counts;
+    },
+    revert(p) {
+      const s = p.sets.find((x) => x.id === id);
+      if (!s) return;
+      s.counts = beforeCounts;
+      if (beforeAnchor === undefined) delete s.anchorMeasure;
+      else s.anchorMeasure = beforeAnchor;
     },
   };
 }

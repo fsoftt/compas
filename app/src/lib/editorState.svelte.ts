@@ -14,6 +14,7 @@ import {
   setCounts,
   setHold,
   setStartMeasure,
+  setAnchorMeasure,
   setPaths,
   updateSection,
   type PathChange,
@@ -49,6 +50,7 @@ import { nextLabelNumber, placeBlock } from './placement';
 import { presetById } from './presets';
 import {
   compileTempo,
+  planAnchors,
   countsToAnchor,
   formatMeasure,
   removeSegment,
@@ -120,6 +122,8 @@ export class EditorStore {
     void this.rev;
     return compileTempo(this.music, this.project.sets[0]?.startMeasure ?? 1);
   });
+  /** Anchored sets that cannot reach their measure (kept at their stored counts; the UI warns). */
+  anchorBroken = $state.raw<boolean[]>([]);
   /** Start measure label of every set ("1", "5", "7.3"). */
   setMeasureLabels = $derived.by(() => setMeasures(this.tl, this.tempo).map((p) => formatMeasure(p)));
   /** Every performer stands exactly on a set (arrived or holding). */
@@ -149,7 +153,24 @@ export class EditorStore {
     return this.set.positions;
   }
 
+  /**
+   * Anchored sets keep their measure: whenever the tempo map, the first set's start or earlier counts and holds
+   * change, the counts of the move into each anchored set are recomputed (silently, not an undo step).
+   */
+  private reconcileAnchors() {
+    const sets = this.project.sets;
+    const plan = planAnchors(sets, compileTempo(this.music, sets[0]?.startMeasure ?? 1));
+    plan.counts.forEach((c, i) => {
+      if (i > 0 && sets[i].counts !== c) sets[i].counts = c;
+    });
+    const same =
+      plan.broken.length === this.anchorBroken.length &&
+      plan.broken.every((b, i) => b === this.anchorBroken[i]);
+    if (!same) this.anchorBroken = plan.broken;
+  }
+
   private touch(undone?: ProjectCommand, wasAtSet = false) {
+    this.reconcileAnchors();
     this.rev++;
     this.canUndo = this.history.canUndo;
     this.canRedo = this.history.canRedo;
@@ -198,6 +219,7 @@ export class EditorStore {
     this.music.segments = sanitizeSegments(this.music.segments);
     // settings.tempo mirrors the first segment (older code and tests read it)
     this.project.settings.tempo = this.music.segments[0].bpm;
+    this.reconcileAnchors();
     this.rev++;
     if (this.atSet) this.time = this.tl.arrive[this._cur] ?? this.time;
     this.markDirty();
@@ -266,8 +288,13 @@ export class EditorStore {
     }
     const counts = countsToAnchor(this.tl, this.tempo, i, m);
     if (counts === undefined || counts > 999) return false;
-    if (counts !== set.counts) this.exec(setCounts(set.id, counts));
+    if (counts !== set.counts || set.anchorMeasure !== m) this.exec(setAnchorMeasure(set.id, m, counts));
     return true;
+  }
+  /** Stop following a measure: the set keeps its current counts. */
+  releaseAnchor(i: number) {
+    const set = this.project.sets[i];
+    if (set?.anchorMeasure !== undefined && this.editable) this.exec(setAnchorMeasure(set.id, undefined));
   }
 
   // ---- autosave -------------------------------------------------------------------------
@@ -415,6 +442,8 @@ export class EditorStore {
       name: `${src.name} ${suffix}`,
       positions: straightPositions(src),
     };
+    delete s.anchorMeasure; // the copy follows the original's counts, not its measure
+    delete s.startMeasure;
     this.exec(insertSet(s, this.curSet + 1));
     this.curSet += 1;
   }

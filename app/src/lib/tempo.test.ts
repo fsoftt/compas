@@ -5,6 +5,7 @@ import {
   compileTempo,
   countsToAnchor,
   formatMeasure,
+  planAnchors,
   removeSegment,
   sanitizeSegments,
   setMeasures,
@@ -255,5 +256,41 @@ describe('tap tempo', () => {
   });
   it('identical timestamps give nothing', () => {
     expect(bpmFromTaps([5, 5, 5, 5])).toBeUndefined();
+  });
+});
+
+describe('planAnchors', () => {
+  const tempo = compileTempo({
+    offset: 0,
+    countUnit: 1,
+    segments: [
+      { startMeasure: 1, bpm: 120, beatsPerMeasure: 4 },
+      { startMeasure: 5, bpm: 120, beatsPerMeasure: 3 },
+    ],
+  });
+  it('lands anchored sets on their measure through a meter change', () => {
+    // measures 1-4 = 16 beats, measure 5 = beat 16, measure 7 = beat 22
+    const p = planAnchors(
+      [
+        { counts: 0, hold: 0 },
+        { counts: 3, hold: 2, anchorMeasure: 5 },
+        { counts: 3, hold: 0, anchorMeasure: 7 },
+        { counts: 9, hold: 0 },
+      ],
+      tempo,
+    );
+    expect(p.counts).toEqual([0, 16, 4, 9]); // set 3: from 16 + 2 hold = 18 to 22
+    expect(p.broken).toEqual([false, false, false, false]);
+  });
+  it('flags a measure that is already behind and keeps the stored counts', () => {
+    const p = planAnchors(
+      [
+        { counts: 0, hold: 0 },
+        { counts: 5, hold: 0, anchorMeasure: 1 },
+      ],
+      tempo,
+    );
+    expect(p.counts[1]).toBe(5);
+    expect(p.broken[1]).toBe(true);
   });
 });

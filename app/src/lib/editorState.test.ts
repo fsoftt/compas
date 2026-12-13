@@ -74,3 +74,82 @@ describe('music in the editor store', () => {
     expect(s.time).toBe(16);
   });
 });
+
+describe('anchors persist (a director expects "set 4 starts at measure 41" to stay true)', () => {
+  /** 5 sets anchored at measures 1, 9, 17, 41, 49 with a tempo change at 41. */
+  function anchored() {
+    const p = createProject('t', defaultVenue('stage'));
+    for (let i = 2; i <= 5; i++) p.sets.push(newSet(`Set ${i}`, 16));
+    const s = new EditorStore(p);
+    s.setChange(41, { bpm: 96, beatsPerMeasure: 3 });
+    s.setChange(49, { bpm: 96, beatsPerMeasure: 4 });
+    for (const [i, m] of [
+      [1, 9],
+      [2, 17],
+      [3, 41],
+      [4, 49],
+    ]) {
+      s.curSet = i;
+      expect(s.anchorSet(i, m)).toBe(true);
+    }
+    return s;
+  }
+  const labels = (s: EditorStore) => s.setMeasureLabels;
+  it('anchored sets keep their measure when the tempo map changes', () => {
+    const s = anchored();
+    expect(labels(s)).toEqual(['1', '9', '17', '41', '49']);
+    expect(s.project.sets.map((x) => x.counts)).toEqual([16, 32, 32, 96, 24]);
+    s.setChange(41, { bpm: 96, beatsPerMeasure: 5 }); // meter change before set 5
+    expect(labels(s)).toEqual(['1', '9', '17', '41', '49']);
+    expect(s.project.sets[4].counts).toBe(40); // 8 measures of 5 beats
+    s.setCountUnit(0.5);
+    expect(labels(s)).toEqual(['1', '9', '17', '41', '49']);
+    expect(s.project.sets[1].counts).toBe(64);
+    expect(s.anchorBroken.some(Boolean)).toBe(false);
+  });
+  it('earlier counts, holds and the first start measure feed into later anchors', () => {
+    const s = anchored();
+    s.curSet = 1;
+    s.setHold(4); // set 2 now holds 4 counts before moving to set 3
+    expect(labels(s)).toEqual(['1', '9', '17', '41', '49']);
+    expect(s.project.sets[2].counts).toBe(28);
+    s.curSet = 0;
+    expect(s.anchorSet(0, 3)).toBe(true); // the whole show starts at measure 3
+    expect(labels(s)).toEqual(['3', '9', '17', '41', '49']);
+    expect(s.project.sets[1].counts).toBe(24);
+  });
+  it('typing counts releases the anchor; undo brings it back', () => {
+    const s = anchored();
+    s.curSet = 3;
+    s.setCounts(20);
+    expect(s.project.sets[3].anchorMeasure).toBeUndefined();
+    s.setBpm(60, 1);
+    expect(s.project.sets[3].counts).toBe(20);
+    s.undo();
+    expect(s.project.sets[3].anchorMeasure).toBe(41);
+    expect(labels(s)[3]).toBe('41');
+  });
+  it('an anchor that cannot be reached is kept and flagged, counts untouched', () => {
+    const s = anchored();
+    s.curSet = 1;
+    s.setCounts(200); // set 2 ends at count 216: measure 17 (count 64) is already behind
+    expect(s.project.sets[2].anchorMeasure).toBe(17);
+    expect(s.anchorBroken[2]).toBe(true);
+    expect(s.project.sets[2].counts).toBe(32);
+    s.undo();
+    expect(s.anchorBroken[2]).toBe(false);
+    expect(labels(s)[2]).toBe('17');
+  });
+  it('releasing keeps the counts; a duplicate does not inherit the anchor', () => {
+    const s = anchored();
+    s.curSet = 2;
+    s.releaseAnchor(2);
+    expect(s.project.sets[2].anchorMeasure).toBeUndefined();
+    s.setBpm(60, 1);
+    expect(s.project.sets[2].counts).toBe(32);
+    s.curSet = 3;
+    s.duplicateSet('copy');
+    expect(s.project.sets[4].anchorMeasure).toBeUndefined();
+    expect(s.project.sets[3].anchorMeasure).toBe(41);
+  });
+});

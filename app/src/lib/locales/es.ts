@@ -270,4 +270,8 @@ export const es: Record<string, string> = {
   'music.anchorAt': 'Anclar al compás',
   'music.anchor': 'Anclar',
   'music.anchorErr': 'No cabe: el compás debe quedar después del set anterior.',
+  'music.anchoredAt': 'Anclado al compás {m}: sus conteos siguen el mapa de tempo.',
+  'music.anchorRelease': 'Soltar',
+  'music.anchorBroken':
+    'No llega al compás {m}: queda antes del final del set anterior. Acorta sets anteriores o suelta el ancla.',
 };

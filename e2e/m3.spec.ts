@@ -143,6 +143,61 @@ test.describe('music', () => {
     await expect.poll(async () => (await state(page)).measureLabels[1]).toBe('3');
   });
 
+  test('an anchored set keeps its measure when the tempo map or earlier sets change', async ({ page }) => {
+    await openProject(page, 'street', 'M3 anchor persists');
+    await addPerformers(page, 2);
+    await page.getByTestId('set-add').click();
+    await page.getByTestId('set-add').click();
+    await page.getByTestId('set-chip').nth(1).click();
+    await page.getByTestId('set-edit').click();
+    await page.getByTestId('set-anchor-measure').fill('9');
+    await page.getByTestId('set-anchor-apply').click();
+    await expect(page.getByTestId('set-anchored')).toContainText('9');
+    await page.getByTestId('set-edit').click();
+    let s = await state(page);
+    expect(s.sets[1]).toMatchObject({ counts: 32, anchorMeasure: 9 });
+    expect(s.measureLabels).toEqual(['1', '9', '13']);
+    // a 3/4 meter from measure 3: measure 9 now comes after 8 + 6 x 3 beats
+    await openMusic(page);
+    await page.getByTestId('change-measure').fill('3');
+    await page.getByTestId('change-bpm').fill('120');
+    await page.getByTestId('change-beats').fill('3');
+    await page.getByTestId('music-add-change').click();
+    await closeSheet(page);
+    await expect.poll(async () => (await state(page)).sets[1].counts).toBe(26);
+    s = await state(page);
+    expect(s.measureLabels[1]).toBe('9');
+    expect(s.sets[2].counts).toBe(16); // the next set is not anchored: it keeps its counts
+    // a long hold on the first set pushes set 2 past measure 9: the anchor is kept and flagged
+    await page.getByTestId('set-chip').first().click();
+    await page.getByTestId('set-edit').click();
+    await page.getByTestId('set-hold').fill('40');
+    await page.getByTestId('set-hold').blur();
+    await page.getByTestId('set-edit').click();
+    await page.getByTestId('set-chip').nth(1).click();
+    await page.getByTestId('set-edit').click();
+    await expect(page.getByTestId('set-anchor-broken')).toBeVisible();
+    expect((await state(page)).sets[1]).toMatchObject({ counts: 26, anchorMeasure: 9 });
+    // releasing the anchor keeps the counts and drops the pin
+    await page.getByTestId('set-anchor-release').click();
+    await expect(page.getByTestId('set-anchored')).toHaveCount(0);
+    await expect(page.getByTestId('set-anchor-broken')).toHaveCount(0);
+    expect((await state(page)).sets[1].anchorMeasure).toBeUndefined();
+  });
+
+  test('playing from the very start with the waveform on screen raises no page errors', async ({ page }) => {
+    // regression: the waveform's follow-the-playhead effect re-ran forever when the playhead sat at the clamped left edge
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await setup(page);
+    await waveReady(page);
+    await page.getByTestId('play').click();
+    await expect.poll(async () => (await audio(page)).running).toBe(true);
+    await page.waitForTimeout(1500);
+    await page.getByTestId('play').click();
+    expect(errors).toEqual([]);
+  });
+
   test('the timeline shows measure numbers', async ({ page }) => {
     await openProject(page, 'street', 'M3 numbers');
     await addPerformers(page, 2);
@@ -240,7 +295,7 @@ test.describe('music', () => {
     await expect.poll(async () => (await state(page)).playing, { timeout: 15000 }).toBe(false);
     const c = await clicks(page);
     expect(c.ticks).toBe(16);
-    expect(c.accents).toBe(1);
+    expect(c.accents).toBe(4);
   });
 
   test('zoom and scroll the waveform; the playhead and grid are drawn', async ({ page }) => {

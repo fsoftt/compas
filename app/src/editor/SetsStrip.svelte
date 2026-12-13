@@ -43,7 +43,9 @@
       >
         <b>{s.name}</b>
         <small title={t('music.setStarts', { m: store.setMeasureLabels[i] })}>
-          {s.counts}c · {t('music.measureShort')}{store.setMeasureLabels[i]}
+          {s.counts}c · {t('music.measureShort')}{store.setMeasureLabels[i]}{store.anchorBroken[i]
+            ? ' ⚠'
+            : ''}
         </small>
       </button>
     {/each}
@@ -128,6 +130,23 @@
             {t('music.anchor')}
           </button>
         </div>
+        {#if store.curSet > 0 && store.set.anchorMeasure !== undefined}
+          <p class="muted" data-testid="set-anchored">
+            {t('music.anchoredAt', { m: store.set.anchorMeasure })}
+            <button
+              class="btn"
+              onclick={() => store.releaseAnchor(store.curSet)}
+              data-testid="set-anchor-release"
+            >
+              {t('music.anchorRelease')}
+            </button>
+          </p>
+        {/if}
+        {#if store.anchorBroken[store.curSet]}
+          <p class="err" role="alert" data-testid="set-anchor-broken">
+            {t('music.anchorBroken', { m: store.set.anchorMeasure ?? 0 })}
+          </p>
+        {/if}
         {#if anchorErr}
           <p class="err" role="alert" data-testid="set-anchor-error">{t('music.anchorErr')}</p>
         {/if}

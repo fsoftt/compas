@@ -1,4 +1,4 @@
-import type { Music, TempoSegment } from './model';
+import type { DrillSet, Music, TempoSegment } from './model';
 import type { Timeline } from './animation';
 
 /**
@@ -195,6 +195,49 @@ export function countsToAnchor(tl: Timeline, tempo: Tempo, i: number, measure: n
   const from = tl.arrive[i - 1] + tl.hold[i - 1];
   const counts = Math.round(tempo.countAtMeasure(measure) - from);
   return counts >= 1 ? counts : undefined;
+}
+
+export interface AnchorPlan {
+  /** Counts of the move into each set once every anchored set sits on its measure (as stored where nothing can be done). */
+  counts: number[];
+  /** The anchored set cannot reach its measure (it falls before the end of the previous set's hold). */
+  broken: boolean[];
+}
+
+const MAX_COUNTS = 999;
+
+/**
+ * Counts of the move into every set so that each set with an `anchorMeasure` starts on that measure's
+ * downbeat. Walks the sets in order, so earlier counts, holds, the tempo map and the first set's start
+ * measure all feed into later anchors. A set that cannot reach its measure keeps its stored counts and is
+ * reported in `broken`.
+ */
+export function planAnchors(
+  sets: readonly Pick<DrillSet, 'counts' | 'hold' | 'anchorMeasure'>[],
+  tempo: Tempo,
+): AnchorPlan {
+  const counts: number[] = [];
+  const broken: boolean[] = [];
+  let arrive = 0;
+  let hold = 0;
+  sets.forEach((s, i) => {
+    let c = 0;
+    let bad = false;
+    if (i > 0) {
+      const from = arrive + hold;
+      c = Math.max(1, Math.round(Number(s.counts)) || 1);
+      if (s.anchorMeasure !== undefined) {
+        const want = Math.round(tempo.countAtMeasure(s.anchorMeasure) - from);
+        if (want >= 1 && want <= MAX_COUNTS) c = want;
+        else bad = true;
+      }
+      arrive = from + c;
+    }
+    hold = Math.max(0, Math.round(Number(s.hold)) || 0);
+    counts.push(i === 0 ? s.counts : c);
+    broken.push(bad);
+  });
+  return { counts, broken };
 }
 
 /**
