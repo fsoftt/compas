@@ -281,4 +281,7 @@ export const es: Record<string, string> = {
   'music.playIntro': 'Reproducir intro',
   'music.playIntroHelp':
     'Al dar play desde el inicio, suena el audio desde su comienzo (con el silencio antes del compás 1). Apagado: empieza en el primer tiempo.',
+  'sheet.step': '{per5} a 5',
+  'sheet.path.straight': 'Recta',
+  'sheet.path.curve': 'Curva',
 };

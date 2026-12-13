@@ -279,4 +279,7 @@ export const en: Record<string, string> = {
   'music.playIntro': 'Play intro',
   'music.playIntroHelp':
     'Pressing play at the start plays the audio from its very beginning (silence before measure 1 included). Off: starts at the first downbeat.',
+  'sheet.step': '{per5} to 5',
+  'sheet.path.straight': 'Straight',
+  'sheet.path.curve': 'Curve',
 };
