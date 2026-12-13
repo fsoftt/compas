@@ -146,6 +146,7 @@ export const es: Record<string, string> = {
   'settings.rotateHint': 'En el celular vertical, la cancha o la calle se giran para llenar la pantalla.',
   'coord.yardSide': 'yarda {n}, lado {side}',
   'coord.yard50': 'yarda 50',
+  'coord.goalLine': 'línea de gol, lado {side}',
   'coord.xOn': 'Sobre la {line}',
   'coord.x.inside': '{steps} pasos dentro de la {line}',
   'coord.x.outside': '{steps} pasos fuera de la {line}',

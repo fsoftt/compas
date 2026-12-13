@@ -31,7 +31,8 @@ export function readout(venue: Venue, x: number, y: number): Readout {
   if (venue.type === 'field') {
     // yard lines every 5 yd = 8 steps, goal line at x = EZ
     const yd = (x - EZ) / STEPS_PER_YARD;
-    const nearest = Math.round(yd / 5) * 5;
+    // the end zones belong to the goal line: 5 yd behind it is "5 yd outside the goal line", not "on the 0"
+    const nearest = Math.min(100, Math.max(0, Math.round(yd / 5) * 5));
     const lineX = EZ + nearest * STEPS_PER_YARD;
     const off = round(x - lineX); // negative = toward the left goal
     const clamped = Math.min(100, Math.max(0, nearest));
@@ -78,7 +79,11 @@ type T = (key: string, params?: Record<string, string | number>) => string;
 /** Human text for a readout, using translation keys `coord.*`. Returns two short lines. */
 export function formatReadout(r: Readout, t: T): [string, string] {
   if (r.kind === 'field') {
-    const line = r.side ? t('coord.yardSide', { n: r.yardLine, side: r.side }) : t('coord.yard50');
+    const line = !r.side
+      ? t('coord.yard50')
+      : r.yardLine === 0
+        ? t('coord.goalLine', { side: r.side })
+        : t('coord.yardSide', { n: r.yardLine, side: r.side });
     const x = r.xDir === 'on' ? t('coord.xOn', { line }) : t(`coord.x.${r.xDir}`, { steps: r.xSteps, line });
     const ref = t(`coord.ref.${r.yRef}`);
     const y =

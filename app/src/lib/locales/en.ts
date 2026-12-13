@@ -145,6 +145,7 @@ export const en: Record<string, string> = {
   'settings.rotateHint': 'On a portrait phone, the field or street is turned to fill the screen.',
   'coord.yardSide': '{n} yard line, side {side}',
   'coord.yard50': '50 yard line',
+  'coord.goalLine': 'goal line, side {side}',
   'coord.xOn': 'On the {line}',
   'coord.x.inside': '{steps} steps inside the {line}',
   'coord.x.outside': '{steps} steps outside the {line}',
