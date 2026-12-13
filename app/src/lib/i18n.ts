@@ -5,7 +5,7 @@ export type Lang = 'es' | 'en';
 export type Dict = Record<string, string>;
 export const dictionaries: Record<Lang, Dict> = { es, en };
 
-export function detectLang(nav: string | undefined = globalThis.navigator?.language): Lang {
+export function detectLang(nav?: string): Lang {
   return nav?.toLowerCase().startsWith('en') ? 'en' : 'es';
 }
 

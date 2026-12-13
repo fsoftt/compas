@@ -13,7 +13,7 @@ function read<T extends string>(key: string, ok: T[], fallback: T): T {
 }
 
 class Settings {
-  lang = $state<Lang>(read<Lang>('compas.lang', ['es', 'en'], detectLang()));
+  lang = $state<Lang>(read<Lang>('compas.lang', ['es', 'en'], detectLang(globalThis.navigator?.language)));
   theme = $state<Theme>(read<Theme>('compas.theme', ['dark', 'light'], 'dark'));
 
   constructor() {
