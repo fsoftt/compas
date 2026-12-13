@@ -45,8 +45,22 @@
     if (tp === 'street') width = 16;
   }
 
+  let busy = false;
+  function onKey(e: KeyboardEvent) {
+    if (e.key !== 'Escape') return;
+    if (creating) creating = false;
+    else if (renaming) renaming = null;
+    else if (deleting) deleting = null;
+    else if (menuFor) menuFor = null;
+  }
+  function autofocus(node: HTMLElement) {
+    node.focus();
+  }
+
   async function create(e: Event) {
     e.preventDefault();
+    if (busy) return;
+    busy = true;
     const v = defaultVenue(vtype);
     if (v.type === 'street') {
       v.width = Math.max(2, width);
@@ -56,7 +70,11 @@
       v.depth = Math.max(4, depth);
     }
     const p = createProject(name.trim() || t(`venue.${vtype}`), v);
-    await saveProject(p);
+    try {
+      await saveProject(p);
+    } finally {
+      busy = false;
+    }
     creating = false;
     go(`#/p/${p.id}`);
   }
@@ -83,6 +101,8 @@
     });
   };
 </script>
+
+<svelte:window onkeydown={onKey} />
 
 <section class="page">
   <header><h1>{t('home.title')}</h1></header>
@@ -158,11 +178,11 @@
 
 {#if creating}
   <div class="backdrop">
-    <form class="dialog card" onsubmit={create} data-testid="create-dialog">
+    <form class="dialog card" role="dialog" aria-modal="true" onsubmit={create} data-testid="create-dialog">
       <h2>{t('create.title')}</h2>
       <label class="field">
         <span>{t('create.name')}</span>
-        <input bind:value={name} placeholder={t('create.namePlaceholder')} data-testid="name-input" />
+        <input use:autofocus bind:value={name} placeholder={t('create.namePlaceholder')} data-testid="name-input" />
       </label>
       <div class="field">
         <span>{t('create.venue')}</span>
@@ -270,10 +290,10 @@
 
 {#if renaming}
   <div class="backdrop">
-    <form class="dialog card" onsubmit={doRename}>
+    <form class="dialog card" role="dialog" aria-modal="true" onsubmit={doRename}>
       <h2>{t('project.rename')}</h2>
       <label class="field">
-        <span>{t('create.name')}</span><input bind:value={renameValue} data-testid="rename-input" />
+        <span>{t('create.name')}</span><input use:autofocus bind:value={renameValue} data-testid="rename-input" />
       </label>
       <div class="actions">
         <button type="button" class="btn" onclick={() => (renaming = null)}>{t('common.cancel')}</button>
@@ -285,7 +305,7 @@
 
 {#if deleting}
   <div class="backdrop">
-    <div class="dialog card" role="alertdialog" data-testid="confirm-dialog">
+    <div class="dialog card" role="alertdialog" aria-modal="true" data-testid="confirm-dialog">
       <p>{t('project.deleteConfirm', { name: deleting.name })}</p>
       <div class="actions">
         <button class="btn" onclick={() => (deleting = null)}>{t('common.cancel')}</button>
@@ -400,7 +420,17 @@
     padding: 20px;
     display: grid;
     gap: 16px;
+    grid-template-columns: minmax(0, 1fr);
     border-radius: 24px 24px 0 0;
+  }
+  .dialog :global(.field),
+  .dialog :global(input),
+  .vcard {
+    min-width: 0;
+  }
+  .dialog :global(input) {
+    width: 100%;
+    box-sizing: border-box;
   }
   @media (min-width: 600px) {
     .backdrop {
@@ -412,7 +442,7 @@
   }
   .venues {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
   }
   .vcard {
@@ -432,7 +462,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 12px;
   }
   .actions {
