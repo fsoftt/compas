@@ -5,7 +5,7 @@ import { moveControl, controlPoints, type ShapeState } from './shapeTool';
 import { clampPoint, snapDelta, snapPoint } from './snap';
 import { venueSize } from './model';
 import { dotRadiusPx } from './sceneRenderer';
-import { screenToWorld, zoomAt, type View } from './viewport';
+import { screenToWorld, worldToScreen, zoomAt, type View } from './viewport';
 
 export type Tool = 'pan' | 'select';
 
@@ -149,7 +149,18 @@ export class Interaction {
       }
     }
     const hs = this.selectionHandlePts();
-    const hi = hs.length ? hitHandle(hs, view, p.x, p.y, HANDLE_HIT_PX) : -1;
+    let hi = hs.length ? hitHandle(hs, view, p.x, p.y, HANDLE_HIT_PX) : -1;
+    const rpx = dotRadiusPx(view);
+    if (hi >= 0) {
+      // a dot right under the pointer beats a handle that is farther away (and always with shift/ctrl),
+      // otherwise handles swallow taps on the dots of a small selection
+      const under = hitTest(pos, view, p.x, p.y, rpx + 4);
+      if (under) {
+        const d = worldToScreen(view, pos[under].x, pos[under].y);
+        const h = worldToScreen(view, hs[hi].x, hs[hi].y);
+        if (this.mods || Math.hypot(d.x - p.x, d.y - p.y) <= Math.hypot(h.x - p.x, h.y - p.y)) hi = -1;
+      }
+    }
     if (hi >= 0) {
       this.mode = hi === 0 ? 'rotate' : 'scale';
       this.ids = [...store.selection];
@@ -158,7 +169,6 @@ export class Interaction {
       this.pivot = center(bounds(this.ids.map((id) => pos[id]))!);
       return;
     }
-    const rpx = dotRadiusPx(view);
     const id = hitTest(pos, view, p.x, p.y, Math.max(rpx + 4, touch ? 24 : 12));
     if (id) {
       if (this.mods) store.toggle(id);
