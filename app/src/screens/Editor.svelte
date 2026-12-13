@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import '../editor/editor.css';
   import PerformersSheet from '../editor/PerformersSheet.svelte';
   import TransformSheet from '../editor/TransformSheet.svelte';
@@ -13,7 +13,9 @@
   import {
     defaultRegion,
     fitRegion,
+    fitRectInto,
     fitView,
+    revealRect,
     rotFor,
     screenToWorld,
     shouldRotate,
@@ -26,7 +28,7 @@
   import { Interaction, type Tool } from '../lib/interaction';
   import { shapeTargets, controlPoints, type ShapeState } from '../lib/shapeTool';
   import { formatReadout, readout } from '../lib/coords';
-  import { bounds } from '../lib/geometry';
+  import { bounds, type Pt, type Rect } from '../lib/geometry';
 
   let { id }: { id: string } = $props();
 
@@ -43,6 +45,11 @@
   let fitted = false;
   let raf = 0;
   let inter: Interaction | undefined;
+  let sheetEl = $state<HTMLElement>();
+  /** View before a sheet pushed the selection into the visible area, and the view we set; restored on close. */
+  let preSheetView: View | null = null;
+  let autoView: View | null = null;
+  let lastFocus = 0;
 
   // svelte-ignore state_referenced_locally
   loadProject(id).then((p) => {
@@ -127,6 +134,10 @@
         return screenToWorld(view, x - r.left, y - r.top);
       },
       view: () => ({ ...view }),
+      panBy(dx: number, dy: number) {
+        view = { ...view, ox: view.ox + dx, oy: view.oy + dy };
+        schedule();
+      },
       shape: () => (shape ? $state.snapshot(shape) : null),
       select: (ids: string[]) => store!.select(ids),
       state: () => {
@@ -275,6 +286,82 @@
     void sheet;
     schedule();
   });
+  /** Part of the canvas a sheet leaves uncovered (bottom sheet on phones, left panel on desktop). */
+  function usableRect(): Rect {
+    const full = { x: 0, y: 0, w: size.w, h: size.h };
+    if (!sheetEl || !box) return full;
+    const s = sheetEl.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    if (s.width > b.width * 0.6) return { x: 0, y: 0, w: size.w, h: Math.max(96, s.top - b.top - 8) };
+    const right = s.right - b.left + 8;
+    return { x: right, y: 0, w: Math.max(96, size.w - right), h: size.h };
+  }
+
+  /** World rect of what the open sheet is about: shape points or the selection. */
+  function sheetTargets(): Rect | null {
+    if (!store) return null;
+    let pts: Pt[];
+    if (sheet === 'shapes' && shape) {
+      const { w, h } = venueSize(store.project.venue);
+      pts = [...shapeTargets(shape, store.selection.length, store.project.settings.snap, w, h), ...controlPoints(shape)];
+    } else {
+      const pos = store.positions();
+      pts = store.selection.filter((i) => pos[i]).map((i) => pos[i]);
+    }
+    return bounds(pts);
+  }
+
+  function revealForSheet() {
+    if (!sheet || !size.w) return;
+    const r = sheetTargets();
+    if (!r) return;
+    const nv = revealRect(view, r, usableRect(), 56);
+    if (nv === view) return;
+    preSheetView ??= view;
+    view = autoView = nv;
+    schedule();
+  }
+
+  function restoreAfterSheet() {
+    const same = (a: View, b: View) =>
+      a.scale === b.scale && a.ox === b.ox && a.oy === b.oy && a.rot === b.rot;
+    if (preSheetView && autoView && same(view, autoView)) {
+      view = preSheetView;
+      schedule();
+    }
+    preSheetView = autoView = null;
+  }
+
+  /** Zoom to the selection (new performers), inside the area the sheet leaves free. */
+  function fitSelection() {
+    if (!store || !size.w) return;
+    const pos = store.positions();
+    const r = bounds(store.selection.filter((i) => pos[i]).map((i) => pos[i]));
+    if (!r) return;
+    const m = 1.5;
+    const padded = { x: r.x - m, y: r.y - m, w: r.w + 2 * m, h: r.h + 2 * m };
+    const nv = fitRectInto(padded, usableRect(), view.rot, 36, 18);
+    view = nv;
+    preSheetView = autoView = null; // intentional change: keep it when the sheet closes
+    schedule();
+  }
+
+  const shapeKind = $derived(shape?.kind);
+  // keep what the open sheet is about above the sheet; fit new performers; undo the shift on close
+  $effect(() => {
+    if (!store) return;
+    const seq = store.focusSeq;
+    void store.selection.join(',');
+    void shapeKind;
+    const open = sheet;
+    const focus = seq !== lastFocus;
+    lastFocus = seq;
+    if (!open && !focus) {
+      restoreAfterSheet();
+      return;
+    }
+    void tick().then(focus ? fitSelection : revealForSheet);
+  });
   // re-fit when the rotation preference changes
   $effect(() => {
     void settings.rotateView;
@@ -348,7 +435,7 @@
     {/if}
 
     {#if store && sheet}
-      <aside class="sheet card" data-testid="sheet" aria-label={t(`sheet.${sheet}`)}>
+      <aside class="sheet card" bind:this={sheetEl} data-testid="sheet" aria-label={t(`sheet.${sheet}`)}>
         <button
           class="close"
           aria-label={t('common.close')}

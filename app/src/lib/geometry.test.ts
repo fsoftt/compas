@@ -164,7 +164,21 @@ describe('placement', () => {
     const first = placeBlock(9, { x: 50, y: 20 }, []);
     const second = placeBlock(9, { x: 50, y: 20 }, first);
     for (const a of first)
-      for (const b of second) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(1.5);
+      for (const b of second) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(2);
+  });
+  it('keeps 2 steps between everyone, also inside a narrow venue (street)', () => {
+    const venue = { w: 400, h: 16 };
+    const a = placeBlock(40, { x: 200, y: 8 }, [], 2, 2, venue);
+    const b = placeBlock(40, { x: 200, y: 8 }, a, 2, 2, venue);
+    const all = [...a, ...b];
+    expect(all).toHaveLength(80);
+    for (const p of all) {
+      expect(p.y).toBeGreaterThanOrEqual(0);
+      expect(p.y).toBeLessThanOrEqual(16);
+    }
+    for (let i = 0; i < all.length; i++)
+      for (let j = i + 1; j < all.length; j++)
+        expect(Math.hypot(all[i].x - all[j].x, all[i].y - all[j].y)).toBeGreaterThanOrEqual(2 - 1e-9);
   });
   it('labels continue after the highest number', () => {
     expect(nextLabelNumber(['T1', 'T2', 'T7', 'TB3'], 'T')).toBe(8);

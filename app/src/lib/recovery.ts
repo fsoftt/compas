@@ -56,14 +56,20 @@ export function readDirtySnapshot(id: string, kv: KV | undefined = defaultKv()):
 }
 
 /** The snapshot wins only when it holds data captured after the stored copy was written. */
-export function pickNewest(stored: Project | undefined, snap: DirtySnapshot | undefined): Project | undefined {
+export function pickNewest(
+  stored: Project | undefined,
+  snap: DirtySnapshot | undefined,
+): Project | undefined {
   if (!stored) return undefined; // deleted while a stale snapshot lingered
   if (snap && snap.t > stored.updatedAt) return { ...migrateProject(snap.project), updatedAt: snap.t };
   return stored;
 }
 
 /** Load a project, recovering unsaved edits from a dirty snapshot when it is newer; then drop the snapshot. */
-export async function loadProject(id: string, kv: KV | undefined = defaultKv()): Promise<Project | undefined> {
+export async function loadProject(
+  id: string,
+  kv: KV | undefined = defaultKv(),
+): Promise<Project | undefined> {
   const stored = await getProject(id);
   const snap = readDirtySnapshot(id, kv);
   if (!snap) return stored;

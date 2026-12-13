@@ -69,3 +69,47 @@ export function shouldRotate(mode: RotateMode, venue: Venue, cw: number, ch: num
 }
 
 export const rotFor = (rotate: boolean) => (rotate ? QUARTER : 0);
+
+/** Screen-space bounds of a world rect (rotation-aware). */
+export function screenBounds(v: View, r: Rect): Rect {
+  const cs = [
+    worldToScreen(v, r.x, r.y),
+    worldToScreen(v, r.x + r.w, r.y),
+    worldToScreen(v, r.x + r.w, r.y + r.h),
+    worldToScreen(v, r.x, r.y + r.h),
+  ];
+  const x0 = Math.min(...cs.map((c) => c.x));
+  const y0 = Math.min(...cs.map((c) => c.y));
+  return { x: x0, y: y0, w: Math.max(...cs.map((c) => c.x)) - x0, h: Math.max(...cs.map((c) => c.y)) - y0 };
+}
+
+/**
+ * Smallest view change that puts a world rect (plus `pad` css px around it) inside the `usable` screen rect:
+ * pans when it fits, zooms out (never in) when it is too big. Returns the same view object when nothing changes.
+ */
+export function revealRect(v: View, r: Rect, usable: Rect, pad: number): View {
+  let nv = v;
+  let b = screenBounds(nv, r);
+  const k = Math.min((usable.w - 2 * pad) / Math.max(1e-6, b.w), (usable.h - 2 * pad) / Math.max(1e-6, b.h));
+  if (k < 1) {
+    nv = zoomAt(nv, k, b.x + b.w / 2, b.y + b.h / 2, 0, Infinity);
+    b = screenBounds(nv, r);
+  }
+  let dx = 0;
+  let dy = 0;
+  if (b.x - pad < usable.x) dx = usable.x - (b.x - pad);
+  else if (b.x + b.w + pad > usable.x + usable.w) dx = usable.x + usable.w - (b.x + b.w + pad);
+  if (b.y - pad < usable.y) dy = usable.y - (b.y - pad);
+  else if (b.y + b.h + pad > usable.y + usable.h) dy = usable.y + usable.h - (b.y + b.h + pad);
+  if (nv === v && dx === 0 && dy === 0) return v;
+  return { ...nv, ox: nv.ox + dx, oy: nv.oy + dy };
+}
+
+/** View that centers a world rect in the `usable` screen rect, as large as `maxScale` allows. */
+export function fitRectInto(r: Rect, usable: Rect, rot: number, pad: number, maxScale: number): View {
+  const f = fitRegion(r, usable.w, usable.h, rot, pad);
+  const scale = Math.min(f.scale, maxScale);
+  const v: View = { scale, ox: 0, oy: 0, rot };
+  const c = worldToScreen(v, r.x + r.w / 2, r.y + r.h / 2);
+  return { ...v, ox: usable.x + usable.w / 2 - c.x, oy: usable.y + usable.h / 2 - c.y };
+}

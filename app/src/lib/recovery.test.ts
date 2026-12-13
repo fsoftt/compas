@@ -44,7 +44,12 @@ describe('dirty snapshot', () => {
     const p = createProject('A', defaultVenue('stage'));
     kv.setItem(dirtyKey('y'), JSON.stringify({ t: 1, project: p }));
     expect(readDirtySnapshot('y', kv)).toBeUndefined();
-    const full: KV = { ...kv, setItem: () => { throw new Error('quota'); } };
+    const full: KV = {
+      ...kv,
+      setItem: () => {
+        throw new Error('quota');
+      },
+    };
     expect(writeDirtySnapshot(p, 1, full)).toBe(false);
   });
   it('pickNewest: snapshot wins only when strictly newer', () => {

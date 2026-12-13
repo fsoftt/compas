@@ -46,6 +46,8 @@ export class EditorStore {
   save = $state<SaveState>('saved');
   canUndo = $state(false);
   canRedo = $state(false);
+  /** Bumped when the view should fit the current selection (e.g. after adding performers). */
+  focusSeq = $state(0);
 
   private history = new History<Project>();
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -212,13 +214,14 @@ export class EditorStore {
       section: sec.id,
       color,
     }));
-    const { h } = venueSize(this.project.venue);
+    const { w, h } = venueSize(this.project.venue);
     const region = defaultRegion(this.project.venue);
     const c = { x: region.x + region.w / 2, y: Math.min(h, Math.max(0, region.y + region.h / 2)) };
     const taken = Object.values(this.positions());
-    const pts = placeBlock(n, c, taken);
+    const pts = placeBlock(n, c, taken, 2, 2, { w, h });
     this.exec(addPerformers(performers, pts, existing ? [] : [{ ...sec, prefix, color }]));
     this.select(performers.map((p) => p.id));
+    this.focusSeq++;
   }
 
   removeSelected() {
