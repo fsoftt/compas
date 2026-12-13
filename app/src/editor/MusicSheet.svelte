@@ -147,9 +147,7 @@
       </section>
 
       {#if audio}
-        <section class="blk musicoff" data-testid="music-offset">
-          <h3>{t('music.offset')}</h3>
-          <p class="muted small">{t('music.offsetHelp')}</p>
+        <section class="blk musicoff" data-testid="music-offset" aria-label={t('music.offset')}>
           <div class="row">
             <button
               class="btn icon"
@@ -173,8 +171,7 @@
         </section>
       {/if}
     {:else if tab === 'tempo'}
-      <section class="blk" data-testid="music-tempo">
-        <h3>{t('music.tempoMap')}</h3>
+      <section class="blk" data-testid="music-tempo" aria-label={t('music.tempoMap')}>
         <div class="row">
           <label class="field">
             <span>{t('anim.tempo')}</span>

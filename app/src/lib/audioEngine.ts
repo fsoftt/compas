@@ -204,7 +204,7 @@ export class AudioEngine {
       { once: true },
     );
     this.ramp(0, 0.002);
-    this.seek(sec + this.seekLag * rate);
+    this.seek(sec + (this.seekLag + this.latency()) * rate);
     this.ended = false;
     if (this.el.paused) void this.el.play().catch(() => (this.failed = true));
   }
