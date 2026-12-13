@@ -82,3 +82,15 @@ describe('stage / street readout', () => {
     expect(readout({ type: 'street', width: 16, length: 400 }, 210, 12)).toMatchObject({ x: 10, y: 4 });
   });
 });
+
+describe('Spanish readout grammar', () => {
+  it('contracts "de el" to "del" for hash references', () => {
+    const es = (x: number, y: number) =>
+      formatReadout(readout(field, x, y), (k, p) => translate('es', k, p))[1];
+    const h = FOOTBALL_FIELD.width;
+    expect(es(xAt(35), h * 0.375 + 4)).toBe('4 pasos al frente del hash trasero');
+    expect(es(xAt(35), h * 0.625 - 3)).toBe('3 pasos detrás del hash frontal');
+    expect(es(xAt(35), h - 2)).toBe('2 pasos detrás de la línea lateral frontal');
+    expect(es(xAt(35), h * 0.625)).toBe('Sobre el hash frontal');
+  });
+});

@@ -84,7 +84,10 @@ export function formatReadout(r: Readout, t: T): [string, string] {
     const y =
       r.yDir === 'on'
         ? t('coord.yOn', { ref })
-        : t(r.yDir === 'front' ? 'coord.yFront' : 'coord.yBehind', { steps: r.ySteps, ref });
+        : t(r.yDir === 'front' ? 'coord.yFront' : 'coord.yBehind', {
+            steps: r.ySteps,
+            ref: t(`coord.refOf.${r.yRef}`),
+          });
     return [x, y];
   }
   return [t('coord.cx', { steps: r.x, m: r.xm }), t('coord.cy', { steps: r.y, m: r.ym })];
