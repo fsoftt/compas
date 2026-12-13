@@ -124,7 +124,7 @@ describe('migration v2 -> v3 (M2)', () => {
 
   it('adds hold = 0 per set, tempo and easing; keeps everything else', () => {
     const m = migrateProject(v2());
-    expect(m.schemaVersion).toBe(3);
+    expect(m.schemaVersion).toBe(SCHEMA_VERSION);
     expect(m.sets.map((s) => s.hold)).toEqual([0, 0]);
     expect(m.sets[1].positions.a).toEqual({ x: 9, y: 4, path: 'straight' });
     expect(m.settings).toMatchObject({
@@ -141,10 +141,56 @@ describe('migration v2 -> v3 (M2)', () => {
     const s = { ...once, sets: once.sets.map((x) => ({ ...x, hold: 4 })) };
     expect(migrateProject(s).sets.map((x) => x.hold)).toEqual([4, 4]);
   });
-  it('a fresh project is already v3 with zero holds', () => {
+  it('a fresh project is already current with zero holds', () => {
     const p = createProject('n', defaultVenue('street'));
-    expect(p.schemaVersion).toBe(3);
+    expect(p.schemaVersion).toBe(SCHEMA_VERSION);
     expect(p.sets[0].hold).toBe(0);
     expect(migrateProject(p)).toEqual(p);
+  });
+});
+
+describe('migration v3 -> v4 (M3)', () => {
+  const v3 = (tempo = 120) =>
+    ({
+      schemaVersion: 3,
+      id: 'p',
+      name: 'n',
+      createdAt: 1,
+      updatedAt: 2,
+      venue: { type: 'stage', width: 48, depth: 32 },
+      sections: [],
+      performers: [],
+      sets: [{ id: 's1', name: 'One', counts: 16, hold: 0, positions: {} }],
+      settings: { showGrid: true, snap: 'step', showGhost: true, showPaths: true, tempo, easing: 'none' },
+    }) as unknown as Project;
+
+  it('adds a one-segment tempo map with the old tempo', () => {
+    const m = migrateProject(v3());
+    expect(m.schemaVersion).toBe(4);
+    expect(m.music).toEqual({
+      offset: 0,
+      countUnit: 1,
+      segments: [{ startMeasure: 1, bpm: 120, beatsPerMeasure: 4 }],
+    });
+    expect(migrateProject(v3(96)).music?.segments[0].bpm).toBe(96);
+  });
+  it('is idempotent', () => {
+    const once = migrateProject(v3());
+    expect(migrateProject(once)).toEqual(once);
+    expect(migrateProject(migrateProject(once))).toEqual(once);
+  });
+  it('keeps an existing well-formed music block', () => {
+    const p = v3();
+    (p as unknown as { music: unknown }).music = {
+      offset: 1.5,
+      countUnit: 0.5,
+      audioId: 'a',
+      segments: [{ startMeasure: 1, bpm: 90, beatsPerMeasure: 3 }],
+    };
+    const m = migrateProject(p);
+    expect(m.music).toMatchObject({ offset: 1.5, countUnit: 0.5, audioId: 'a' });
+  });
+  it('a fresh project has default music', () => {
+    expect(createProject('n', defaultVenue('street')).music?.segments).toHaveLength(1);
   });
 });

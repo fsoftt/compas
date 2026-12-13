@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 /** Default counts to arrive at a set. */
 export const DEFAULT_COUNTS = 16;
@@ -78,10 +78,39 @@ export interface DrillSet {
   positions: Record<string, SetPosition>;
 }
 
-export interface Music {
-  fileId: string;
+/** One stretch of constant tempo and meter, starting at a (1-based, whole) measure. */
+export interface TempoSegment {
+  startMeasure: number;
+  /** Beats (tiempos) per minute. */
+  bpm: number;
+  beatsPerMeasure: number;
+  /** Note value of a beat (4 = quarter note); informational, the bpm counts these. */
+  beatUnit?: number;
+}
+
+/** Metadata of the stored audio file (the bytes live in OPFS / IndexedDB, never in the project). */
+export interface AudioInfo {
   name: string;
-  tempoMap: { measure: number; bpm: number; beats: number }[];
+  size: number;
+  /** Seconds. */
+  duration: number;
+  type: string;
+}
+
+/** Music of a project: audio reference plus the tempo map that ties counts to seconds. */
+export interface Music {
+  /** Key of the audio blob in the file store. */
+  audioId?: string;
+  audio?: AudioInfo;
+  /** Seconds into the audio at which measure 1 starts (its first downbeat). */
+  offset: number;
+  /** Beats per count: 1 = "1 conteo = 1 tiempo", 0.5 = "1 conteo = 1/2 tiempo". */
+  countUnit: 1 | 0.5;
+  segments: TempoSegment[];
+}
+
+export function defaultMusic(bpm = DEFAULT_TEMPO): Music {
+  return { offset: 0, countUnit: 1, segments: [{ startMeasure: 1, bpm, beatsPerMeasure: 4 }] };
 }
 
 export type SnapMode = 'off' | 'step' | 'half';
@@ -94,7 +123,7 @@ export interface ProjectSettings {
   snap: SnapMode;
   showGhost: boolean;
   showPaths: boolean;
-  /** Playback tempo in beats (counts) per minute. M3 replaces this with the music's tempo map. */
+  /** Tempo of the first tempo-map segment, kept in step with it (the tempo map is the source of truth since v4). */
   tempo: number;
   easing: Easing;
   [key: string]: unknown;
@@ -130,7 +159,14 @@ export function newId(): string {
 }
 
 export function defaultSettings(): ProjectSettings {
-  return { showGrid: true, snap: 'step', showGhost: true, showPaths: true, tempo: DEFAULT_TEMPO, easing: 'none' };
+  return {
+    showGrid: true,
+    snap: 'step',
+    showGhost: true,
+    showPaths: true,
+    tempo: DEFAULT_TEMPO,
+    easing: 'none',
+  };
 }
 
 export function newSet(
@@ -152,6 +188,7 @@ export function createProject(name: string, venue: Venue, now = Date.now()): Pro
     sections: [],
     performers: [],
     sets: [newSet('Set 1')],
+    music: defaultMusic(),
     settings: defaultSettings(),
   };
 }
@@ -160,6 +197,7 @@ export function createProject(name: string, venue: Venue, now = Date.now()): Pro
  * Upgrades stored data to the current schema. Add steps here when SCHEMA_VERSION grows.
  * v1 (M0) -> v2 (M1): sections, at least one set, every performer positioned in every set, new settings.
  * v2 (M1) -> v3 (M2): hold counts per set, tempo and easing settings. Paths default to straight (nothing to add).
+ * v3 (M2) -> v4 (M3): `music` with a one-segment tempo map taken from settings.tempo (120 by default).
  */
 export function migrateProject(raw: Project): Project {
   const p = { ...raw } as Project;
@@ -199,6 +237,14 @@ export function migrateProject(raw: Project): Project {
     p.sets = p.sets.map((s) => ({ ...s, hold: typeof s.hold === 'number' && s.hold >= 0 ? s.hold : 0 }));
     p.settings = { ...defaultSettings(), ...p.settings };
     p.schemaVersion = 3;
+  }
+  if (p.schemaVersion < 4) {
+    const m = p.music as Partial<Music> | undefined;
+    const ok = Array.isArray(m?.segments) && m.segments.length > 0;
+    p.music = ok
+      ? { ...defaultMusic(), ...m, countUnit: m!.countUnit === 0.5 ? 0.5 : 1 }
+      : defaultMusic(typeof p.settings?.tempo === 'number' ? p.settings.tempo : DEFAULT_TEMPO);
+    p.schemaVersion = 4;
   }
   return p;
 }
