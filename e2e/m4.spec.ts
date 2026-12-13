@@ -35,9 +35,7 @@ test.describe('Mi hoja', () => {
   }) => {
     await drill(page);
     const s = await state(page);
-    await page
-      .click()
-      .catch(() => {});
+    await page.click().catch(() => {});
     await openView(page);
     await page.getByTestId('open-my-sheet').click();
     await expect(page.getByTestId('sheet-screen')).toBeVisible();
@@ -204,13 +202,11 @@ test.describe('.compas files', () => {
     await page.getByTestId('export-close').click();
     await page.getByTestId('back').click();
     // not a compas file
-    await page
-      .getByTestId('import-file')
-      .setInputFiles({
-        name: 'x.compas',
-        mimeType: 'application/zip',
-        buffer: Buffer.from('nope, not a zip'),
-      });
+    await page.getByTestId('import-file').setInputFiles({
+      name: 'x.compas',
+      mimeType: 'application/zip',
+      buffer: Buffer.from('nope, not a zip'),
+    });
     await expect(page.getByTestId('import-error')).toContainText('no es una coreografía');
     await page.getByTestId('import-ok').click();
     // a project without audio imports as a copy of the existing one
