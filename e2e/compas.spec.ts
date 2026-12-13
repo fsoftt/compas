@@ -1,0 +1,98 @@
+import { expect, test } from '@playwright/test';
+
+test.describe('landing', () => {
+  test.use({ locale: 'es-CO' });
+
+  test('detects English from the browser language', async ({ browser }) => {
+    const ctx = await browser.newContext({ locale: 'en-US' });
+    const page = await ctx.newPage();
+    await page.goto('/compas/');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await ctx.close();
+  });
+
+  test('loads, toggles language and opens the app', async ({ page }) => {
+    await page.goto('/compas/');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    await expect(page.locator('.cta')).toHaveText('Abrir la app');
+    await page.locator('#lang').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('.cta')).toHaveText('Open the app');
+    await page.reload();
+    await expect(page.locator('.cta')).toHaveText('Open the app');
+    await page.locator('.cta').click();
+    await expect(page).toHaveURL(/\/compas\/app\/$/);
+    await expect(page.getByTestId('new-project')).toBeVisible();
+  });
+});
+
+test.describe('app', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/compas/app/');
+    await page.evaluate(() => localStorage.setItem('compas.lang', 'es'));
+    await page.reload();
+  });
+
+  test('empty state', async ({ page }) => {
+    await expect(page.getByTestId('empty')).toBeVisible();
+  });
+
+  for (const type of ['street', 'field', 'stage'] as const) {
+    test(`create ${type} project, persists, delete`, async ({ page }) => {
+      const name = `Show ${type}`;
+      await page.getByTestId('new-project').click();
+      await page.getByTestId('name-input').fill(name);
+      await page.getByTestId(`venue-${type}`).click();
+      await page.getByTestId('create-submit').click();
+      await expect(page.getByTestId('project-title')).toHaveText(name);
+      const canvas = page.getByTestId('venue-canvas');
+      await expect(canvas).toBeVisible();
+      const box = (await canvas.boundingBox())!;
+      expect(box.width).toBeGreaterThan(100);
+
+      await page.reload();
+      await expect(page.getByTestId('project-title')).toHaveText(name);
+      await page.getByTestId('back').click();
+      await page.reload();
+      await expect(page.getByTestId('project-item')).toHaveCount(1);
+      await expect(page.getByTestId('project-item')).toContainText(name);
+
+      await page.getByTestId('project-menu').click();
+      await page.getByTestId('delete').click();
+      await page.getByTestId('confirm-delete').click();
+      await expect(page.getByTestId('empty')).toBeVisible();
+      await page.reload();
+      await expect(page.getByTestId('empty')).toBeVisible();
+    });
+  }
+
+  test('rename project', async ({ page }) => {
+    await page.getByTestId('new-project').click();
+    await page.getByTestId('name-input').fill('Uno');
+    await page.getByTestId('create-submit').click();
+    await page.getByTestId('back').click();
+    await page.getByTestId('project-menu').click();
+    await page.getByTestId('rename').click();
+    await page.getByTestId('rename-input').fill('Dos');
+    await page.getByTestId('rename-submit').click();
+    await expect(page.getByTestId('project-item')).toContainText('Dos');
+  });
+
+  test('settings: language and theme persist', async ({ page }) => {
+    await page.getByTestId('nav-settings').click();
+    await page.getByTestId('lang-en').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await page.getByTestId('theme-light').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  });
+
+  test('manifest is served with correct scope', async ({ page }) => {
+    const res = await page.request.get('/compas/app/manifest.webmanifest');
+    const m = await res.json();
+    expect(m.scope).toBe('/compas/app/');
+    expect(m.icons.length).toBeGreaterThanOrEqual(3);
+  });
+});

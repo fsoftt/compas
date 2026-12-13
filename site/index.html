@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Compas — Editor de coreografías para bandas de marcha</title>
+    <meta
+      name="description"
+      content="Diseña coreografías para tu banda de marcha — en cualquier dispositivo. Gratis, open source y funciona offline."
+    />
+    <meta name="theme-color" content="#0b0a14" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="canonical" href="https://fsoftt.github.io/compas/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Compas — Marching band drill editor" />
+    <meta
+      property="og:description"
+      content="Diseña coreografías para tu banda de marcha — en cualquier dispositivo."
+    />
+    <meta property="og:url" content="https://fsoftt.github.io/compas/" />
+    <meta property="og:image" content="https://fsoftt.github.io/compas/assets/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="#top"><img src="favicon.svg" alt="" width="28" height="28" />Compas</a>
+      <button id="lang" class="lang" type="button" aria-label="Language">EN</button>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="hero-text">
+          <h1>Compas</h1>
+          <p class="tagline" data-i18n="tagline">
+            Diseña coreografías para tu banda de marcha — en cualquier dispositivo
+          </p>
+          <a class="cta" href="./app/" data-i18n="cta">Abrir la app</a>
+          <p class="sub" data-i18n="sub">Gratis · Open source · Sin cuentas · Funciona offline</p>
+        </div>
+        <svg
+          class="drill"
+          viewBox="0 0 400 260"
+          role="img"
+          aria-label="Formaciones animadas"
+          id="drill"
+        ></svg>
+      </section>
+
+      <section id="features">
+        <h2 data-i18n="featuresTitle">Hecho para bandas de marcha</h2>
+        <div class="grid">
+          <article>
+            <span class="ico">🛣️</span>
+            <h3 data-i18n="f1t">Desfile, cancha y tarima</h3>
+            <p data-i18n="f1d">Calle, cancha de fútbol o escenario libre con las medidas que necesites.</p>
+          </article>
+          <article>
+            <span class="ico">👆</span>
+            <h3 data-i18n="f2t">Editor táctil</h3>
+            <p data-i18n="f2d">Arrastra, rota y escala formaciones con el dedo o con el mouse.</p>
+          </article>
+          <article>
+            <span class="ico">🎞️</span>
+            <h3 data-i18n="f3t">Animación entre sets</h3>
+            <p data-i18n="f3d">Mira cómo se mueve cada integrante de una formación a la siguiente.</p>
+          </article>
+          <article>
+            <span class="ico">🎵</span>
+            <h3 data-i18n="f4t">Sincronía con música</h3>
+            <p data-i18n="f4d">Carga tu audio, marca el tempo y alinea los sets con los compases.</p>
+          </article>
+          <article>
+            <span class="ico">📄</span>
+            <h3 data-i18n="f5t">Hojas por integrante</h3>
+            <p data-i18n="f5d">Exporta a PDF la posición de cada persona en cada set.</p>
+          </article>
+          <article>
+            <span class="ico">📴</span>
+            <h3 data-i18n="f6t">Offline, gratis, abierto</h3>
+            <p data-i18n="f6d">Tus datos se quedan en tu dispositivo. Sin cuentas. Licencia MIT.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="roadmap">
+        <h2 data-i18n="roadmapTitle">Hoja de ruta</h2>
+        <ol class="road">
+          <li class="doing">
+            <b>M0</b><span data-i18n="m0">Base: PWA, idiomas, tema, almacenamiento</span
+            ><em data-i18n="doing">En curso</em>
+          </li>
+          <li><b>M1</b><span data-i18n="m1">Editor de formaciones táctil</span></li>
+          <li><b>M2</b><span data-i18n="m2">Animación entre sets y línea de tiempo</span></li>
+          <li><b>M3</b><span data-i18n="m3">Sincronía con música</span></li>
+          <li><b>M4</b><span data-i18n="m4">Hojas PDF y archivos .compas</span></li>
+          <li class="phase2">
+            <b>+</b><span data-i18n="p2">Fase 2: colisiones, plantillas, compartir por enlace, vista 3D</span>
+          </li>
+        </ol>
+      </section>
+
+      <section class="credit">
+        <p data-i18n-html="credit">
+          Inspirado en <a href="https://www.openmarch.com" target="_blank" rel="noopener">OpenMarch</a>.
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <a href="https://github.com/fsoftt/compas" target="_blank" rel="noopener">GitHub</a>
+      <span>·</span>
+      <span data-i18n="license">Licencia MIT</span>
+    </footer>
+    <script src="js/main.js"></script>
+  </body>
+</html>

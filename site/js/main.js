@@ -1,0 +1,140 @@
+const dict = {
+  es: {
+    tagline: 'Diseña coreografías para tu banda de marcha — en cualquier dispositivo',
+    cta: 'Abrir la app',
+    sub: 'Gratis · Open source · Sin cuentas · Funciona offline',
+    featuresTitle: 'Hecho para bandas de marcha',
+    f1t: 'Desfile, cancha y tarima',
+    f1d: 'Calle, cancha de fútbol o escenario libre con las medidas que necesites.',
+    f2t: 'Editor táctil',
+    f2d: 'Arrastra, rota y escala formaciones con el dedo o con el mouse.',
+    f3t: 'Animación entre sets',
+    f3d: 'Mira cómo se mueve cada integrante de una formación a la siguiente.',
+    f4t: 'Sincronía con música',
+    f4d: 'Carga tu audio, marca el tempo y alinea los sets con los compases.',
+    f5t: 'Hojas por integrante',
+    f5d: 'Exporta a PDF la posición de cada persona en cada set.',
+    f6t: 'Offline, gratis, abierto',
+    f6d: 'Tus datos se quedan en tu dispositivo. Sin cuentas. Licencia MIT.',
+    roadmapTitle: 'Hoja de ruta',
+    doing: 'En curso',
+    m0: 'Base: PWA, idiomas, tema, almacenamiento',
+    m1: 'Editor de formaciones táctil',
+    m2: 'Animación entre sets y línea de tiempo',
+    m3: 'Sincronía con música',
+    m4: 'Hojas PDF y archivos .compas',
+    p2: 'Fase 2: colisiones, plantillas, compartir por enlace, vista 3D',
+    license: 'Licencia MIT',
+  },
+  en: {
+    tagline: 'Design marching band drills — on any device',
+    cta: 'Open the app',
+    sub: 'Free · Open source · No accounts · Works offline',
+    featuresTitle: 'Built for marching bands',
+    f1t: 'Street, field and stage',
+    f1d: 'Parade route, football field or a free stage with the size you need.',
+    f2t: 'Touch-first editor',
+    f2d: 'Drag, rotate and scale formations with a finger or a mouse.',
+    f3t: 'Animation between sets',
+    f3d: 'See how every member moves from one formation to the next.',
+    f4t: 'Music sync',
+    f4d: 'Load your audio, set the tempo and align sets to the measures.',
+    f5t: 'Per-performer sheets',
+    f5d: "Export a PDF with each person's position in every set.",
+    f6t: 'Offline, free, open',
+    f6d: 'Your data stays on your device. No accounts. MIT license.',
+    roadmapTitle: 'Roadmap',
+    doing: 'In progress',
+    m0: 'Foundation: PWA, languages, theme, storage',
+    m1: 'Touch formation editor',
+    m2: 'Animation between sets and timeline',
+    m3: 'Music sync',
+    m4: 'PDF sheets and .compas files',
+    p2: 'Phase 2: collisions, templates, share by link, 3D view',
+    license: 'MIT License',
+  },
+};
+const credit = {
+  es: 'Inspirado en <a href="https://www.openmarch.com" target="_blank" rel="noopener">OpenMarch</a>.',
+  en: 'Inspired by <a href="https://www.openmarch.com" target="_blank" rel="noopener">OpenMarch</a>.',
+};
+const titles = {
+  es: 'Compas — Editor de coreografías para bandas de marcha',
+  en: 'Compas — Marching band drill editor',
+};
+
+function detect() {
+  try {
+    const s = localStorage.getItem('compas.lang');
+    if (s === 'es' || s === 'en') return s;
+  } catch {
+    /* blocked */
+  }
+  return (navigator.language || 'es').toLowerCase().startsWith('en') ? 'en' : 'es';
+}
+
+function apply(lang) {
+  document.documentElement.lang = lang;
+  document.title = titles[lang];
+  document.querySelector('meta[name="description"]').content = dict[lang].tagline;
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    el.textContent = dict[lang][el.dataset.i18n];
+  });
+  document.querySelectorAll('[data-i18n-html]').forEach((el) => {
+    el.innerHTML = credit[lang];
+  });
+  document.getElementById('lang').textContent = lang === 'es' ? 'EN' : 'ES';
+}
+
+let lang = detect();
+apply(lang);
+document.getElementById('lang').addEventListener('click', () => {
+  lang = lang === 'es' ? 'en' : 'es';
+  try {
+    localStorage.setItem('compas.lang', lang);
+  } catch {
+    /* blocked */
+  }
+  apply(lang);
+});
+
+// Animated dots: block -> circle -> arrow, loop
+const N = 20;
+const W = 400,
+  H = 260,
+  cx = 200,
+  cy = 130;
+const block = Array.from({ length: N }, (_, i) => [120 + (i % 5) * 40, 70 + Math.floor(i / 5) * 40]);
+const circle = Array.from({ length: N }, (_, i) => {
+  const a = (i / N) * Math.PI * 2 - Math.PI / 2;
+  return [cx + Math.cos(a) * 85, cy + Math.sin(a) * 85];
+});
+const arrow = (() => {
+  const pts = [];
+  for (let i = 0; i < 8; i++) pts.push([90 + i * 28, cy]); // shaft
+  for (let i = 1; i <= 6; i++) pts.push([286 - i * 18, cy - i * 16 * 0.8]); // upper head
+  for (let i = 1; i <= 6; i++) pts.push([286 - i * 18, cy + i * 16 * 0.8]); // lower head
+  return pts.slice(0, N);
+})();
+const shapes = [block, circle, arrow];
+const colors = ['#f5b82e', '#7c5cff', '#e63950'];
+const svg = document.getElementById('drill');
+const dots = shapes[0].map(([x, y], i) => {
+  const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  c.setAttribute('r', '8');
+  c.setAttribute('cx', x);
+  c.setAttribute('cy', y);
+  c.setAttribute('fill', colors[i % 3]);
+  svg.appendChild(c);
+  return c;
+});
+let k = 0;
+setInterval(() => {
+  k = (k + 1) % shapes.length;
+  dots.forEach((c, i) => {
+    c.setAttribute('cx', shapes[k][i][0]);
+    c.setAttribute('cy', shapes[k][i][1]);
+  });
+}, 2600);
+void W;
+void H;
