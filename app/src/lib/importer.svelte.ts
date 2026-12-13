@@ -10,9 +10,9 @@ class Importer {
   /** Error code (`import.err.<code>`) of the last failure. */
   error = $state('');
   /** A project with the same id is stored: ask replace or copy. */
-  conflict = $state<{ unpacked: Unpacked; existing: Project } | null>(null);
+  conflict = $state.raw<{ unpacked: Unpacked; existing: Project } | null>(null);
   /** The last project that was stored. */
-  last = $state<Project | null>(null);
+  last = $state.raw<Project | null>(null);
   /** Bumped after a project is stored so lists can refresh. */
   version = $state(0);
   open = $derived(this.busy || !!this.error || !!this.conflict);
