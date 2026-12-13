@@ -101,7 +101,12 @@ describe('end zones', () => {
     expect(r).toMatchObject({ yardLine: 0, side: 1, xDir: 'outside', xSteps: 8 });
     const es = formatReadout(r, (k, p) => translate('es', k, p));
     expect(es[0]).toBe('8 pasos fuera de la línea de gol, lado 1');
-    expect(readout(field, xAt(100) + 4, 10)).toMatchObject({ yardLine: 0, side: 2, xDir: 'outside', xSteps: 4 });
+    expect(readout(field, xAt(100) + 4, 10)).toMatchObject({
+      yardLine: 0,
+      side: 2,
+      xDir: 'outside',
+      xSteps: 4,
+    });
     expect(readout(field, xAt(0), 10)).toMatchObject({ xDir: 'on' });
   });
 });

@@ -5,10 +5,11 @@
     currentSpacing,
     defaultShape,
     setSpacing,
-    shapePoints,
+    shapeTargets,
     type ShapeKind,
     type ShapeState,
   } from '../lib/shapeTool';
+  import { venueSize } from '../lib/model';
   import { t } from '../lib/settings.svelte';
   import { defaultRegion, screenToWorld, type View } from '../lib/viewport';
 
@@ -49,7 +50,8 @@
   function apply() {
     if (!shape || !n) return;
     const ids = store.orderedSelection(order);
-    const pts = shapePoints(shape, ids.length);
+    const { w, h } = venueSize(store.project.venue);
+    const pts = shapeTargets(shape, ids.length, store.project.settings.snap, w, h);
     store.moveTo(Object.fromEntries(ids.map((id, i) => [id, pts[i]])), 'shape');
     shape = null;
     onclose();

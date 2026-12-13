@@ -24,7 +24,7 @@
   import { drawScene } from '../lib/sceneRenderer';
   import { EditorStore } from '../lib/editorState.svelte';
   import { Interaction, type Tool } from '../lib/interaction';
-  import { shapePoints, controlPoints, type ShapeState } from '../lib/shapeTool';
+  import { shapeTargets, controlPoints, type ShapeState } from '../lib/shapeTool';
   import { formatReadout, readout } from '../lib/coords';
   import { bounds } from '../lib/geometry';
 
@@ -75,7 +75,11 @@
     }
     let shapeInput = null;
     if (shape && sheet === 'shapes') {
-      shapeInput = { points: shapePoints(shape, store.selection.length), controls: controlPoints(shape) };
+      const { w, h } = venueSize(p.venue);
+      shapeInput = {
+        points: shapeTargets(shape, store.selection.length, p.settings.snap, w, h),
+        controls: controlPoints(shape),
+      };
     }
     drawScene(ctx, view, devicePixelRatio, pal, {
       performers: p.performers,

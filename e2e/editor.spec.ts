@@ -225,6 +225,10 @@ for (const type of ['stage', 'field'] as const) {
         y: Math.max(...pts.map((p) => p.y)) + 3,
       });
       await drag(page, a, b);
+      // exact geometry: grid snap off
+      await page.getByTestId('open-view').click();
+      await page.getByTestId('snap-off').click();
+      await page.getByTestId('sheet-close').click();
       await page.getByTestId('open-shapes').click();
       await page.getByTestId('shape-circle').click();
       await page.getByTestId('shape-apply').click();
@@ -247,6 +251,16 @@ for (const type of ['stage', 'field'] as const) {
       await page.getByTestId('undo').click();
       p = Object.values((await state(page)).positions);
       expect(new Set(p.map((r) => r.y.toFixed(3))).size).toBeGreaterThan(1);
+    });
+
+    test('shape results land on the grid when snap is on', async ({ page }) => {
+      await addPerformers(page, 7);
+      await page.getByTestId('open-shapes').click();
+      await page.getByTestId('shape-circle').click();
+      await page.getByTestId('shape-apply').click();
+      const p = Object.values((await state(page)).positions);
+      expect(p).toHaveLength(7);
+      for (const q of p) expect(Number.isInteger(q.x) && Number.isInteger(q.y)).toBe(true);
     });
 
     test('sets: add, counts, rename, reorder, delete with confirm; ghost toggles', async ({ page }) => {

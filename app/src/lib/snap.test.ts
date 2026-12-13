@@ -15,3 +15,20 @@ describe('snap', () => {
   });
   it('clamps to the venue', () => expect(clampPoint({ x: -3, y: 99 }, 10, 20)).toEqual({ x: 0, y: 20 }));
 });
+
+describe('shape targets', () => {
+  it('snap to the grid when on, stay inside the venue, untouched when off', async () => {
+    const { defaultShape, shapeTargets } = await import('./shapeTool');
+    const s = defaultShape('circle', { x: 20.3, y: 10.4 }, 7, 2);
+    for (const p of shapeTargets(s, 7, 'step', 60, 40)) {
+      expect(Number.isInteger(p.x) && Number.isInteger(p.y)).toBe(true);
+    }
+    for (const p of shapeTargets(s, 7, 'half', 60, 40)) expect((p.x * 2) % 1).toBe(0);
+    expect(shapeTargets(s, 7, 'off', 60, 40).some((p) => !Number.isInteger(p.x))).toBe(true);
+    const edge = defaultShape('line', { x: 2, y: 2 }, 12, 3);
+    for (const p of shapeTargets(edge, 12, 'step', 20, 20)) {
+      expect(p.x).toBeGreaterThanOrEqual(0);
+      expect(p.y).toBeLessThanOrEqual(20);
+    }
+  });
+});

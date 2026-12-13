@@ -1,4 +1,6 @@
 import { dist, type Pt } from './geometry';
+import type { SnapMode } from './model';
+import { clampPoint, snapPoint } from './snap';
 import {
   arcShape,
   autoGrid,
@@ -112,4 +114,9 @@ export function setSpacing(s: ShapeState, spacing: number, n: number): ShapeStat
     default:
       return { ...s, spacing };
   }
+}
+
+/** Shape positions as they will be applied: snapped to the grid when snap is on and kept inside the venue. */
+export function shapeTargets(s: ShapeState, n: number, snap: SnapMode, w: number, h: number): Pt[] {
+  return shapePoints(s, n).map((p) => clampPoint(snapPoint(p, snap), w, h));
 }
