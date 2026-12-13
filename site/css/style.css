@@ -1,0 +1,238 @@
+:root {
+  --bg: #0b0a14;
+  --surface: #17152a;
+  --line: #2f2b52;
+  --text: #f3f1ff;
+  --muted: #a7a3c9;
+  --gold: #f5b82e;
+  --purple: #7c5cff;
+  --crimson: #e63950;
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  scroll-behavior: smooth;
+}
+body {
+  margin: 0;
+  background:
+    radial-gradient(900px 500px at 80% -10%, #3a2a8c55, transparent),
+    radial-gradient(700px 400px at -10% 30%, #e6395022, transparent), var(--bg);
+  color: var(--text);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  line-height: 1.55;
+}
+a {
+  color: var(--gold);
+}
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 20px;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 800;
+  font-size: 1.2rem;
+  color: var(--text);
+  text-decoration: none;
+  min-height: 44px;
+}
+.lang {
+  min-width: 48px;
+  min-height: 44px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 700;
+  cursor: pointer;
+}
+main,
+footer {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+.hero {
+  display: grid;
+  gap: 24px;
+  align-items: center;
+  padding: 24px 0 56px;
+}
+h1 {
+  font-size: clamp(3rem, 14vw, 6rem);
+  margin: 0;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  background: linear-gradient(90deg, var(--gold), var(--crimson) 60%, var(--purple));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.tagline {
+  font-size: clamp(1.15rem, 4.5vw, 1.6rem);
+  max-width: 30ch;
+  margin: 12px 0 24px;
+}
+.cta {
+  display: inline-flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 32px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #1a1300;
+  font-weight: 800;
+  font-size: 1.1rem;
+  text-decoration: none;
+  box-shadow: 0 10px 30px #f5b82e44;
+  transition: transform 0.15s;
+}
+.cta:hover {
+  transform: translateY(-2px) scale(1.03);
+}
+.sub {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.drill {
+  width: 100%;
+  max-width: 520px;
+  justify-self: center;
+  background: #17152a99;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+}
+.drill circle {
+  transition:
+    cx 1.6s cubic-bezier(0.65, 0, 0.35, 1),
+    cy 1.6s cubic-bezier(0.65, 0, 0.35, 1);
+}
+section {
+  padding: 32px 0;
+}
+h2 {
+  font-size: clamp(1.6rem, 6vw, 2.2rem);
+  margin: 0 0 20px;
+}
+.grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: 1fr;
+}
+@media (min-width: 600px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 960px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+article {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 20px;
+}
+article h3 {
+  margin: 8px 0 6px;
+}
+article p {
+  margin: 0;
+  color: var(--muted);
+}
+.ico {
+  font-size: 1.8rem;
+}
+.road {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+.road li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.road b {
+  color: var(--purple);
+  min-width: 2.2rem;
+}
+.road li.doing {
+  border-left-color: var(--gold);
+}
+.road li.doing b {
+  color: var(--gold);
+}
+.road em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: var(--gold);
+  color: #1a1300;
+  padding: 2px 10px;
+  border-radius: 99px;
+}
+.road li.phase2 {
+  border-left-color: var(--crimson);
+}
+.road li.phase2 b {
+  color: var(--crimson);
+}
+.credit {
+  color: var(--muted);
+  text-align: center;
+}
+footer {
+  text-align: center;
+  padding-top: 24px;
+  padding-bottom: 40px;
+  color: var(--muted);
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  border-top: 1px solid var(--line);
+  align-items: center;
+}
+footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+}
+@media (min-width: 860px) {
+  .hero {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drill circle {
+    transition: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}

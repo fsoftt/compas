@@ -1,0 +1,81 @@
+<script lang="ts">
+  import { router, go } from './lib/router.svelte';
+  import { t } from './lib/settings.svelte';
+  import Home from './screens/Home.svelte';
+  import Editor from './screens/Editor.svelte';
+  import Settings from './screens/Settings.svelte';
+</script>
+
+<div class="shell">
+  <main>
+    {#if router.route.name === 'editor'}
+      {#key router.route.id}<Editor id={router.route.id} />{/key}
+    {:else if router.route.name === 'settings'}
+      <Settings />
+    {:else}
+      <Home />
+    {/if}
+  </main>
+  <nav aria-label="Main">
+    <button class:active={router.route.name !== 'settings'} onclick={() => go('#/')} data-testid="nav-home">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+        <circle cx="7" cy="7" r="3" /><circle cx="17" cy="7" r="3" /><circle cx="7" cy="17" r="3" /><circle
+          cx="17"
+          cy="17"
+          r="3"
+        />
+      </svg>
+      <span>{t('nav.home')}</span>
+    </button>
+    <button
+      class:active={router.route.name === 'settings'}
+      onclick={() => go('#/settings')}
+      data-testid="nav-settings"
+    >
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="3" /><path
+          d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"
+        />
+      </svg>
+      <span>{t('nav.settings')}</span>
+    </button>
+  </nav>
+</div>
+
+<style>
+  .shell {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+  main {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+  }
+  nav {
+    display: flex;
+    height: calc(var(--nav-h) + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+  }
+  nav button {
+    flex: 1;
+    min-height: 48px;
+    background: none;
+    border: 0;
+    color: var(--muted);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-size: 0.75rem;
+  }
+  nav button.active {
+    color: var(--gold-text);
+  }
+</style>

@@ -1,0 +1,536 @@
+<script lang="ts">
+  import { listProjects, saveProject, renameProject, deleteProject } from '../lib/storage';
+  import {
+    createProject,
+    defaultVenue,
+    venueSize,
+    stepsToMeters,
+    type Project,
+    type VenueType,
+  } from '../lib/model';
+  import { t, settings } from '../lib/settings.svelte';
+  import { go } from '../lib/router.svelte';
+  import { focusTrap } from '../lib/focusTrap';
+  import { validateVenueDims, rangeOf, type DimField } from '../lib/validation';
+
+  let projects = $state<Project[]>([]);
+  let loaded = $state(false);
+  let creating = $state(false);
+  let name = $state('');
+  let vtype = $state<VenueType>('street');
+  let width = $state(16);
+  let length = $state(400);
+  let depth = $state(32);
+  let menuFor = $state<string | null>(null);
+  let renaming = $state<Project | null>(null);
+  let renameValue = $state('');
+  let deleting = $state<Project | null>(null);
+  let opener: HTMLElement | null = null;
+  const getOpener = () => opener;
+
+  async function refresh() {
+    projects = await listProjects();
+    loaded = true;
+  }
+  refresh();
+
+  function openCreate() {
+    name = '';
+    vtype = 'street';
+    width = 16;
+    length = 400;
+    creating = true;
+    depth = 32;
+  }
+
+  function pickType(tp: VenueType) {
+    vtype = tp;
+    if (tp === 'stage') width = 48;
+    if (tp === 'street') width = 16;
+  }
+
+  let errors = $derived(validateVenueDims(vtype, { width, length, depth }));
+  let invalid = $derived(Object.keys(errors).length > 0);
+  const fieldFor = (k: 'width' | 'length' | 'depth'): DimField =>
+    k === 'length'
+      ? 'streetLength'
+      : vtype === 'street'
+        ? 'streetWidth'
+        : k === 'width'
+          ? 'stageWidth'
+          : 'stageDepth';
+  const errText = (k: 'width' | 'length' | 'depth') => {
+    const e = errors[k];
+    if (!e) return '';
+    return t(`create.err.${e}`, rangeOf(fieldFor(k)));
+  };
+
+  let busy = false;
+  function onKey(e: KeyboardEvent) {
+    if (e.key !== 'Escape') return;
+    if (creating) creating = false;
+    else if (renaming) renaming = null;
+    else if (deleting) deleting = null;
+    else if (menuFor) menuFor = null;
+  }
+  function autofocus(node: HTMLElement) {
+    node.focus();
+  }
+
+  async function create(e: Event) {
+    e.preventDefault();
+    if (busy || invalid) return;
+    busy = true;
+    const v = defaultVenue(vtype);
+    if (v.type === 'street') {
+      v.width = width;
+      v.length = length;
+    } else if (v.type === 'stage') {
+      v.width = width;
+      v.depth = depth;
+    }
+    const p = createProject(name.trim() || t(`venue.${vtype}`), v);
+    try {
+      await saveProject(p);
+    } finally {
+      busy = false;
+    }
+    creating = false;
+    go(`#/p/${p.id}`);
+  }
+
+  async function doRename(e: Event) {
+    e.preventDefault();
+    if (renaming && renameValue.trim()) await renameProject(renaming.id, renameValue);
+    renaming = null;
+    await refresh();
+  }
+  async function doDelete() {
+    if (deleting) await deleteProject(deleting.id);
+    deleting = null;
+    await refresh();
+  }
+  const fmt = (ts: number) => new Date(ts).toLocaleDateString(settings.lang);
+  const size = (p: Project) => {
+    const s = venueSize(p.venue);
+    return t('venue.size', {
+      w: Math.round(s.w),
+      h: Math.round(s.h),
+      wm: Math.round(stepsToMeters(s.w)),
+      hm: Math.round(stepsToMeters(s.h)),
+    });
+  };
+</script>
+
+<svelte:window onkeydown={onKey} />
+
+<section class="page">
+  <header><h1>{t('home.title')}</h1></header>
+
+  {#if loaded && projects.length === 0}
+    <div class="empty" data-testid="empty">
+      <svg viewBox="0 0 200 120" width="220" aria-hidden="true">
+        <rect
+          x="4"
+          y="4"
+          width="192"
+          height="112"
+          rx="14"
+          fill="none"
+          stroke="var(--line)"
+          stroke-width="2"
+          stroke-dasharray="6 6"
+        />
+        {#each [[50, 40, '#f5b82e'], [80, 40, '#7c5cff'], [110, 40, '#e63950'], [140, 40, '#f5b82e'], [50, 80, '#7c5cff'], [80, 80, '#e63950'], [110, 80, '#f5b82e'], [140, 80, '#7c5cff']] as [cx, cy, c]}
+          <circle cx={cx as number} cy={cy as number} r="8" fill={c as string} />
+        {/each}
+      </svg>
+      <h2>{t('home.empty.title')}</h2>
+      <p>{t('home.empty.text')}</p>
+    </div>
+  {:else}
+    <ul>
+      {#each projects as p (p.id)}
+        <li class="card" data-testid="project-item">
+          <button class="open" onclick={() => go(`#/p/${p.id}`)}>
+            <span class="badge {p.venue.type}">{t(`venue.${p.venue.type}`)}</span>
+            <strong>{p.name}</strong>
+            <small>{size(p)} · {t('home.updated', { date: fmt(p.updatedAt) })}</small>
+          </button>
+          <button
+            class="btn icon"
+            aria-label="menu"
+            data-testid="project-menu"
+            onclick={(e) => {
+              opener = e.currentTarget;
+              menuFor = menuFor === p.id ? null : p.id;
+            }}
+          >
+            ⋮
+          </button>
+          {#if menuFor === p.id}
+            <div class="menu card">
+              <button
+                onclick={() => {
+                  renaming = p;
+                  renameValue = p.name;
+                  menuFor = null;
+                }}
+                data-testid="rename"
+              >
+                {t('project.rename')}
+              </button>
+              <button
+                onclick={() => {
+                  deleting = p;
+                  menuFor = null;
+                }}
+                data-testid="delete"
+              >
+                {t('project.delete')}
+              </button>
+            </div>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
+  <button
+    class="fab btn primary"
+    onclick={(e) => {
+      opener = e.currentTarget;
+      openCreate();
+    }}
+    data-testid="new-project"
+  >
+    + {t('home.new')}
+  </button>
+</section>
+
+{#if creating}
+  <div class="backdrop" role="dialog" aria-modal="true" tabindex="-1" use:focusTrap={getOpener}>
+    <form class="dialog card" onsubmit={create} data-testid="create-dialog">
+      <h2>{t('create.title')}</h2>
+      <label class="field">
+        <span>{t('create.name')}</span>
+        <input
+          use:autofocus
+          bind:value={name}
+          placeholder={t('create.namePlaceholder')}
+          data-testid="name-input"
+        />
+      </label>
+      <div class="field">
+        <span>{t('create.venue')}</span>
+        <div class="venues" role="radiogroup">
+          {#each ['street', 'field', 'stage'] as const as tp}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={vtype === tp}
+              class="vcard"
+              class:sel={vtype === tp}
+              onclick={() => pickType(tp)}
+              data-testid="venue-{tp}"
+            >
+              <svg viewBox="0 0 80 50" width="80" aria-hidden="true">
+                {#if tp === 'street'}
+                  <rect x="2" y="18" width="76" height="14" fill="#2a2a33" /><rect
+                    x="2"
+                    y="15"
+                    width="76"
+                    height="3"
+                    fill="#8a8a99"
+                  /><rect x="2" y="32" width="76" height="3" fill="#8a8a99" /><path
+                    d="M2 25H78"
+                    stroke="#f5b82e"
+                    stroke-dasharray="4 3"
+                  />
+                {:else if tp === 'field'}
+                  <rect
+                    x="2"
+                    y="6"
+                    width="76"
+                    height="38"
+                    fill="#1f6b3a"
+                  />{#each [14, 26, 38, 40, 52, 64] as x}<path
+                      d="M{x} 6V44"
+                      stroke="#fff"
+                      opacity=".7"
+                    />{/each}
+                {:else}
+                  <rect
+                    x="6"
+                    y="6"
+                    width="68"
+                    height="38"
+                    fill="#211e3a"
+                    stroke="#7c5cff"
+                    stroke-width="2"
+                  />{#each [18, 30, 42, 54] as x}<path d="M{x} 6V44" stroke="#2f2b52" />{/each}
+                {/if}
+              </svg>
+              <span>{t(`venue.${tp}`)}</span>
+            </button>
+          {/each}
+        </div>
+      </div>
+      {#if vtype === 'street' || vtype === 'stage'}
+        <div class="row">
+          <label class="field">
+            <span>{t('create.width')}</span><input
+              type="number"
+              inputmode="numeric"
+              bind:value={width}
+              aria-invalid={errors.width ? 'true' : undefined}
+              aria-describedby={errors.width ? 'err-width' : undefined}
+              data-testid="width-input"
+            />
+            {#if errors.width}<small class="err" id="err-width" role="alert" data-testid="width-error">
+                {errText('width')}
+              </small>{/if}
+          </label>
+          {#if vtype === 'street'}
+            <label class="field">
+              <span>{t('create.length')}</span><input
+                type="number"
+                inputmode="numeric"
+                bind:value={length}
+                aria-invalid={errors.length ? 'true' : undefined}
+                aria-describedby={errors.length ? 'err-length' : undefined}
+                data-testid="length-input"
+              />
+              {#if errors.length}<small class="err" id="err-length" role="alert" data-testid="length-error">
+                  {errText('length')}
+                </small>{/if}
+            </label>
+          {:else}
+            <label class="field">
+              <span>{t('create.depth')}</span><input
+                type="number"
+                inputmode="numeric"
+                bind:value={depth}
+                aria-invalid={errors.depth ? 'true' : undefined}
+                aria-describedby={errors.depth ? 'err-depth' : undefined}
+                data-testid="depth-input"
+              />
+              {#if errors.depth}<small class="err" id="err-depth" role="alert" data-testid="depth-error">
+                  {errText('depth')}
+                </small>{/if}
+            </label>
+          {/if}
+        </div>
+      {:else}
+        <p class="muted">{t('venue.fieldDesc')}</p>
+      {/if}
+      <div class="actions">
+        <button type="button" class="btn" onclick={() => (creating = false)}>{t('create.cancel')}</button>
+        <button type="submit" class="btn primary" data-testid="create-submit" disabled={invalid}>
+          {t('create.submit')}
+        </button>
+      </div>
+    </form>
+  </div>
+{/if}
+
+{#if renaming}
+  <div class="backdrop" role="dialog" aria-modal="true" tabindex="-1" use:focusTrap={getOpener}>
+    <form class="dialog card" onsubmit={doRename}>
+      <h2>{t('project.rename')}</h2>
+      <label class="field">
+        <span>{t('create.name')}</span><input
+          use:autofocus
+          bind:value={renameValue}
+          data-testid="rename-input"
+        />
+      </label>
+      <div class="actions">
+        <button type="button" class="btn" onclick={() => (renaming = null)}>{t('common.cancel')}</button>
+        <button type="submit" class="btn primary" data-testid="rename-submit">{t('common.save')}</button>
+      </div>
+    </form>
+  </div>
+{/if}
+
+{#if deleting}
+  <div class="backdrop" use:focusTrap={getOpener}>
+    <div class="dialog card" role="alertdialog" aria-modal="true" data-testid="confirm-dialog">
+      <p>{t('project.deleteConfirm', { name: deleting.name })}</p>
+      <div class="actions">
+        <button class="btn" onclick={() => (deleting = null)}>{t('common.cancel')}</button>
+        <button class="btn danger" onclick={doDelete} data-testid="confirm-delete">
+          {t('common.delete')}
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .page {
+    padding: 20px 16px 96px;
+    max-width: 760px;
+    width: 100%;
+    margin: 0 auto;
+    position: relative;
+  }
+  header {
+    margin-bottom: 16px;
+  }
+  h1 {
+    font-size: 1.6rem;
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 12px;
+  }
+  li {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding: 6px 6px 6px 0;
+  }
+  .open {
+    flex: 1;
+    min-height: 64px;
+    text-align: left;
+    background: none;
+    border: 0;
+    padding: 10px 16px;
+    display: grid;
+    gap: 4px;
+  }
+  small {
+    color: var(--muted);
+  }
+  .badge {
+    justify-self: start;
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 2px 10px;
+    border-radius: 99px;
+    background: var(--purple-strong);
+    color: #fff;
+  }
+  .badge.street {
+    background: var(--crimson-strong);
+  }
+  .badge.field {
+    background: var(--green-strong);
+  }
+  .menu {
+    position: absolute;
+    right: 60px;
+    top: 8px;
+    z-index: 5;
+    display: grid;
+    padding: 4px;
+  }
+  .menu button {
+    min-height: 44px;
+    padding: 0 16px;
+    background: none;
+    border: 0;
+    text-align: left;
+  }
+  .empty {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    text-align: center;
+    padding: 48px 0;
+    color: var(--muted);
+  }
+  .empty h2 {
+    color: var(--text);
+  }
+  .fab {
+    position: fixed;
+    right: 16px;
+    bottom: calc(var(--nav-h) + 16px + env(safe-area-inset-bottom));
+    box-shadow: 0 8px 24px #0006;
+    z-index: 4;
+  }
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    background: #000a;
+    display: grid;
+    place-items: end center;
+    z-index: 20;
+  }
+  .dialog {
+    width: min(520px, 100%);
+    max-height: 100%;
+    overflow: auto;
+    padding: 20px;
+    display: grid;
+    gap: 16px;
+    grid-template-columns: minmax(0, 1fr);
+    border-radius: 24px 24px 0 0;
+  }
+  .dialog :global(.field),
+  .dialog :global(input),
+  .vcard {
+    min-width: 0;
+  }
+  .dialog :global(input) {
+    width: 100%;
+    box-sizing: border-box;
+  }
+  @media (min-width: 600px) {
+    .backdrop {
+      place-items: center;
+    }
+    .dialog {
+      border-radius: 24px;
+    }
+  }
+  .venues {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .vcard {
+    background: var(--bg);
+    border: 2px solid var(--line);
+    border-radius: 14px;
+    min-height: 96px;
+    padding: 8px 4px;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 6px;
+    font-size: 0.75rem;
+  }
+  .vcard.sel {
+    border-color: var(--gold);
+  }
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px;
+  }
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+  .err {
+    color: var(--danger-text);
+  }
+  .field input[aria-invalid='true'] {
+    border-color: var(--danger-text);
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .muted {
+    color: var(--muted);
+  }
+</style>
