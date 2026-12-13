@@ -47,6 +47,7 @@ a {
   font-size: 1.2rem;
   color: var(--text);
   text-decoration: none;
+  min-height: 44px;
 }
 .lang {
   min-width: 48px;
@@ -129,7 +130,17 @@ h2 {
 .grid {
   display: grid;
   gap: 14px;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  grid-template-columns: 1fr;
+}
+@media (min-width: 600px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 960px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 article {
   background: var(--surface);
@@ -204,6 +215,13 @@ footer {
   gap: 10px;
   justify-content: center;
   border-top: 1px solid var(--line);
+  align-items: center;
+}
+footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
 }
 @media (min-width: 860px) {
   .hero {
