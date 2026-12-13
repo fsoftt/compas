@@ -26,7 +26,7 @@
   } from '../lib/viewport';
   import { drawVenue } from '../lib/venueRenderer';
   import { drawScene } from '../lib/sceneRenderer';
-  import { positionAt, setAt, trailsAt } from '../lib/animation';
+  import { positionAt, setAt, TrailCache, trailSamples } from '../lib/animation';
   import { Player } from '../lib/player';
   import { Metronome } from '../lib/metronome';
   import type { Project } from '../lib/model';
@@ -61,6 +61,8 @@
   /** Plain (non-proxy) copy of the project, refreshed when `rev` changes: cheap to read every frame. */
   let plain: Project | undefined;
   let plainRev = -1;
+  let trailCache: TrailCache | undefined;
+  let trailKey = '';
   const frameStats = { frames: 0, totalMs: 0, maxMs: 0 };
 
   function snapshot(): Project {
@@ -99,7 +101,16 @@
     const anim = !store.editable;
     const tlOpts = { tl: store.tl, easing: pj.settings.easing };
     const override = anim ? positionAt(pj, store.time, tlOpts) : (inter?.override ?? null);
-    const trails = anim && store.trails ? trailsAt(pj, store.time, 9, 0.5, tlOpts) : null;
+    let trails = null;
+    if (anim && store.trails) {
+      const key = `${plainRev}|${pj.settings.easing}`;
+      if (!trailCache || trailKey !== key) {
+        trailCache = new TrailCache(pj, store.tl, pj.settings.easing);
+        trailKey = key;
+      }
+      const ts = trailSamples(view.scale);
+      trails = trailCache.trailsAt(store.time, ts.n, ts.dt);
+    }
     const sel = new Set(store.selection);
     const curSet = Math.min(store.curSet, pj.sets.length - 1);
     let selBox = null;
@@ -129,6 +140,7 @@
       showGhost: p.settings.showGhost,
       showPaths: p.settings.showPaths,
       selBox,
+      transformHandles: sheet !== 'path',
       marquee: inter?.marquee ?? null,
       shape: shapeInput,
     });
@@ -334,6 +346,7 @@
       playing: () => s.playing,
       pause: () => s.pause(),
       ctrlHandles: () => s.ctrlHandles(),
+      transformHandles: () => sheet !== 'path',
       getShape: () => (sheet === 'shapes' ? shape : null),
       setShape: (sh) => {
         shape = sh;
@@ -589,6 +602,8 @@
       class:sel={tool === 'pan'}
       aria-pressed={tool === 'pan'}
       onclick={() => (tool = 'pan')}
+      title={t('tool.pan')}
+      aria-label={t('tool.pan')}
       data-testid="tool-pan"
     >
       ✥<small>{t('tool.pan')}</small>
@@ -598,6 +613,8 @@
       class:sel={tool === 'select'}
       aria-pressed={tool === 'select'}
       onclick={() => (tool = 'select')}
+      title={t('tool.select')}
+      aria-label={t('tool.select')}
       data-testid="tool-select"
     >
       ⬚<small>{t('tool.select')}</small>
@@ -607,6 +624,8 @@
       class:sel={sheet === 'performers'}
       disabled={!store?.editable}
       onclick={() => toggleSheet('performers')}
+      title={t('tool.performers')}
+      aria-label={t('tool.performers')}
       data-testid="open-performers"
     >
       ●<small>{t('tool.performers')}</small>
@@ -616,6 +635,8 @@
       class:sel={sheet === 'transform'}
       disabled={!store?.editable}
       onclick={() => toggleSheet('transform')}
+      title={t('tool.transform')}
+      aria-label={t('tool.transform')}
       data-testid="open-transform"
     >
       ⟳<small>{t('tool.transform')}</small>
@@ -625,6 +646,8 @@
       class:sel={sheet === 'shapes'}
       disabled={!store?.editable}
       onclick={() => toggleSheet('shapes')}
+      title={t('tool.shapes')}
+      aria-label={t('tool.shapes')}
       data-testid="open-shapes"
     >
       ◠<small>{t('tool.shapes')}</small>
@@ -634,6 +657,8 @@
       class:sel={sheet === 'path'}
       disabled={!store?.editable}
       onclick={() => toggleSheet('path')}
+      title={t('tool.path')}
+      aria-label={t('tool.path')}
       data-testid="open-path"
     >
       ⤳<small>{t('tool.path')}</small>
@@ -642,6 +667,8 @@
       class="tbtn"
       class:sel={sheet === 'view'}
       onclick={() => toggleSheet('view')}
+      title={t('tool.view')}
+      aria-label={t('tool.view')}
       data-testid="open-view"
     >
       ☰<small>{t('tool.view')}</small>
@@ -759,12 +786,22 @@
     grid-area: tools;
     min-width: 0;
     display: flex;
-    justify-content: space-around;
     gap: 2px;
     padding: 4px 6px;
     background: var(--surface);
     border-top: 1px solid var(--line);
     overflow: auto;
+    scrollbar-width: none;
+  }
+  /* buttons share the row when it fits and scroll when it does not ("space-around" would clip the first ones) */
+  .tools :global(.tbtn) {
+    flex: 1 0 auto;
+    min-width: 52px;
+  }
+  .tools :global(.tbtn small) {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    text-align: center;
   }
   .setsarea {
     grid-area: sets;
@@ -776,17 +813,25 @@
   }
   @media (min-width: 900px) {
     .editor {
-      grid-template-columns: 76px minmax(0, 1fr) 230px;
+      grid-template-columns: 88px minmax(0, 1fr) 230px;
       grid-template-rows: auto minmax(0, 1fr) auto;
       grid-template-areas: 'head head head' 'tools canvas sets' 'tools time sets';
     }
     .tools {
       flex-direction: column;
-      justify-content: flex-start;
       gap: 6px;
-      padding: 8px 6px;
+      padding: 8px 4px;
       border-top: 0;
       border-right: 1px solid var(--line);
+    }
+    .tools :global(.tbtn) {
+      flex: none;
+      min-width: 0;
+      width: 100%;
+      padding: 2px 2px;
+    }
+    .tools :global(.tbtn small) {
+      font-size: 0.68rem;
     }
     .setsarea {
       display: flex;
@@ -804,6 +849,29 @@
     .info {
       left: auto;
       right: 8px;
+    }
+  }
+  /* phone in landscape: a compact two-column rail, icons only (names are in the tooltips) */
+  @media (min-width: 900px) and (max-height: 560px) {
+    .editor {
+      grid-template-columns: 104px minmax(0, 1fr) 230px;
+    }
+    .tools {
+      display: grid;
+      grid-template-columns: repeat(2, 44px);
+      grid-auto-rows: 44px;
+      justify-content: center;
+      align-content: start;
+      gap: 4px;
+    }
+    .tools :global(.tbtn) {
+      min-height: 44px;
+      height: 44px;
+      width: 44px;
+      border-radius: 12px;
+    }
+    .tools :global(.tbtn small) {
+      display: none;
     }
   }
 </style>

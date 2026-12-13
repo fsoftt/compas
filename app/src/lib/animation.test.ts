@@ -19,6 +19,8 @@ import {
   stepInfo,
   stepInfos,
   trailsAt,
+  TrailCache,
+  trailSamples,
 } from './animation';
 import { createProject, defaultVenue, newSet, type Project } from './model';
 import { translate } from './i18n';
@@ -263,5 +265,73 @@ describe('followCtrl', () => {
   it('a segment without direction carries the control point with the midpoint', () => {
     near(followCtrl({ x: 1, y: -4 }, a, a, a, { x: 6, y: 0 }), 4, -4);
     near(followCtrl(c, a, b, a, a), 4 - 5, 3);
+  });
+});
+
+describe('trail cache', () => {
+  const curved = () => {
+    const p = demo();
+    p.sets[1].positions.p = { x: 16, y: 0, path: 'curve', ctrl: { x: 8, y: 10 } };
+    return p;
+  };
+  it('matches positionAt (straight exactly, curves within sampling error)', () => {
+    const p = curved();
+    const tl = buildTimeline(p.sets);
+    for (const easing of ['none', 'ease'] as const) {
+      const c = new TrailCache(p, tl, easing);
+      for (const t of [0, 3, 8, 8.5, 16, 20, 24]) {
+        const a = c.positionsAt(t).p;
+        const b = positionAt(p, t, { tl, easing }).p;
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(0.1);
+      }
+    }
+    const straight = new TrailCache(demo(), buildTimeline(demo().sets));
+    expect(straight.positionsAt(20).p).toEqual(positionAt(demo(), 20).p);
+  });
+  it('trailsAt has the same shape as trailsAt()', () => {
+    const p = demo();
+    const tl = buildTimeline(p.sets);
+    const a = new TrailCache(p, tl).trailsAt(8, 5, 1).p;
+    const b = trailsAt(p, 8, 5, 1).p;
+    expect(a).toHaveLength(5);
+    a.forEach((q, i) => expect(q.x).toBeCloseTo(b[i].x, 9));
+  });
+  it('builds each transition once, however many frames use it', () => {
+    const p = curved();
+    const c = new TrailCache(p, buildTimeline(p.sets));
+    for (let t = 0; t < 16; t += 0.1) c.trailsAt(t, 9, 0.5);
+    expect(c.builds).toBe(1); // only the move into set B
+    c.trailsAt(20, 9, 0.5);
+    expect(c.builds).toBe(2);
+    for (let t = 0; t < 24; t += 0.1) c.trailsAt(t, 9, 0.5);
+    expect(c.builds).toBe(2);
+  });
+  it('uses fewer samples when zoomed out, always spanning 4 counts', () => {
+    expect(trailSamples(1).n).toBeLessThan(trailSamples(10).n);
+    for (const sc of [1, 5, 20]) {
+      const { n, dt } = trailSamples(sc);
+      expect((n - 1) * dt).toBeCloseTo(4, 9);
+    }
+  });
+  it('is much cheaper than recomputing curves for a large band', () => {
+    const p = demo();
+    p.performers = Array.from({ length: 200 }, (_, i) => ({ id: `q${i}`, label: `Q${i}`, color: '#0f0' }));
+    for (const s of p.sets) {
+      s.positions = {};
+      p.performers.forEach((pf, i) => (s.positions[pf.id] = { x: i + (s === p.sets[0] ? 0 : 5), y: 0 }));
+    }
+    for (const pf of p.performers)
+      p.sets[1].positions[pf.id] = { ...p.sets[1].positions[pf.id], path: 'curve', ctrl: { x: 50, y: 30 } };
+    const tl = buildTimeline(p.sets);
+    const cache = new TrailCache(p, tl);
+    const time = (fn: (t: number) => void) => {
+      const t0 = performance.now();
+      for (let i = 0; i < 200; i++) fn(2 + (i % 12));
+      return performance.now() - t0;
+    };
+    cache.trailsAt(5, 9, 0.5); // warm the cache
+    const cached = time((t) => cache.trailsAt(t, 9, 0.5));
+    const raw = time((t) => trailsAt(p, t, 9, 0.5, { tl }));
+    expect(cached).toBeLessThan(raw / 3);
   });
 });
