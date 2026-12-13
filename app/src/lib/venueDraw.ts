@@ -13,7 +13,7 @@ export const INK = '#1b1b24';
 const EZ = 10 * STEPS_PER_YARD;
 
 /** Venue floor: lines and marks, in print colors. `window` limits what is emitted (long streets). */
-export function venuePrims(venue: Venue, window?: Rect): Prim[] {
+export function venuePrims(venue: Venue, window?: Rect, simple = false): Prim[] {
   const { w, h } = venueSize(venue);
   const x0 = window ? Math.max(0, Math.floor(window.x)) : 0;
   const x1 = window ? Math.min(w, Math.ceil(window.x + window.w)) : w;
@@ -23,24 +23,24 @@ export function venuePrims(venue: Venue, window?: Rect): Prim[] {
     out.push({ k: 'rect', x: x0, y: -1.2, w: x1 - x0, h: 1.2, fill: '#9a9aaa' });
     out.push({ k: 'rect', x: x0, y: h, w: x1 - x0, h: 1.2, fill: '#9a9aaa' });
     out.push({ k: 'line', x1: x0, y1: h / 2, x2: x1, y2: h / 2, stroke: '#c58b00', sw: 0.5, dash: [4, 4] });
-    for (let x = Math.ceil(x0 / 8) * 8; x <= x1; x += 8)
+    for (let x = Math.ceil(x0 / 8) * 8; x <= x1 && !simple; x += 8)
       out.push({ k: 'line', x1: x, y1: 0, x2: x, y2: h, stroke: '#b4b4c2', sw: 0.15 });
   } else if (venue.type === 'field') {
     out.push({ k: 'rect', x: 0, y: 0, w, h, fill: '#d9ecdc' });
     out.push({ k: 'rect', x: 0, y: 0, w: EZ, h, fill: '#c3dcc8' });
     out.push({ k: 'rect', x: w - EZ, y: 0, w: EZ, h, fill: '#c3dcc8' });
-    for (let yd = 0; yd <= 100; yd += 5) {
+    for (let yd = 0; yd <= 100; yd += simple ? 10 : 5) {
       const x = EZ + yd * STEPS_PER_YARD;
       out.push({ k: 'line', x1: x, y1: 0, x2: x, y2: h, stroke: '#5f8f69', sw: yd % 10 === 0 ? 0.5 : 0.25 });
     }
     const tick = STEPS_PER_YARD;
-    for (let yd = 0; yd <= 100; yd++) {
+    for (let yd = 0; yd <= 100 && !simple; yd++) {
       const x = EZ + yd * STEPS_PER_YARD;
       for (const y of [h * HASH_BACK, h * HASH_FRONT])
         out.push({ k: 'line', x1: x, y1: y - tick / 2, x2: x, y2: y + tick / 2, stroke: '#5f8f69', sw: 0.2 });
     }
     const inset = 9 * STEPS_PER_YARD;
-    for (let yd = 10; yd <= 90; yd += 10) {
+    for (let yd = 10; yd <= 90 && !simple; yd += 10) {
       const s = String(50 - Math.abs(50 - yd));
       const x = EZ + yd * STEPS_PER_YARD;
       out.push({ k: 'text', x, y: h - inset, s, size: 5, fill: '#3f6e49' });
