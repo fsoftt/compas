@@ -1,0 +1,17 @@
+export type Route = { name: 'home' } | { name: 'settings' } | { name: 'editor'; id: string };
+
+export function parse(hash: string): Route {
+  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  if (parts[0] === 'settings') return { name: 'settings' };
+  if (parts[0] === 'p' && parts[1]) return { name: 'editor', id: decodeURIComponent(parts[1]) };
+  return { name: 'home' };
+}
+
+class Router {
+  route = $state<Route>(parse(location.hash));
+  constructor() {
+    addEventListener('hashchange', () => (this.route = parse(location.hash)));
+  }
+}
+export const router = new Router();
+export const go = (path: string) => (location.hash = path);

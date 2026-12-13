@@ -1,0 +1,115 @@
+:root {
+  --bg: #0b0a14;
+  --surface: #17152a;
+  --surface-2: #211e3a;
+  --line: #2f2b52;
+  --text: #f3f1ff;
+  --muted: #a7a3c9;
+  --gold: #f5b82e;
+  --purple: #7c5cff;
+  --crimson: #e63950;
+  --on-gold: #1a1300;
+  --radius: 16px;
+  --nav-h: 64px;
+  color-scheme: dark;
+}
+:root[data-theme='light'] {
+  --bg: #f6f4ff;
+  --surface: #ffffff;
+  --surface-2: #ebe8fb;
+  --line: #d6d1f2;
+  --text: #17142e;
+  --muted: #5d5883;
+  --gold: #d99a00;
+  --on-gold: #1a1300;
+  color-scheme: light;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+a {
+  color: var(--gold);
+}
+:focus-visible {
+  outline: 3px solid var(--purple);
+  outline-offset: 2px;
+}
+
+.btn {
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.btn.primary {
+  background: var(--gold);
+  color: var(--on-gold);
+  border-color: transparent;
+}
+.btn.danger {
+  background: var(--crimson);
+  color: #fff;
+  border-color: transparent;
+}
+.btn.icon {
+  width: 48px;
+  padding: 0;
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.field {
+  display: grid;
+  gap: 6px;
+}
+.field > span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.field input {
+  min-height: 48px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  padding: 0 14px;
+}
