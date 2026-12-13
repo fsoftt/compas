@@ -123,6 +123,8 @@
         return screenToWorld(view, x - r.left, y - r.top);
       },
       view: () => ({ ...view }),
+      shape: () => (shape ? $state.snapshot(shape) : null),
+      select: (ids: string[]) => store!.select(ids),
       state: () => {
         const s = store!;
         return {
@@ -169,6 +171,16 @@
         if (e.type === 'keydown') e.preventDefault();
         return;
       }
+      if (e.type === 'keydown' && e.key === 'Escape' && store) {
+        // first Escape closes an open sheet (and hands focus back to its button), then it clears the selection
+        if (sheet) {
+          const opener = document.querySelector<HTMLElement>(`[data-testid="open-${sheet}"]`);
+          sheet = null;
+          shape = null;
+          opener?.focus();
+        } else if (!typing) store.select([]);
+        return;
+      }
       if (e.type !== 'keydown' || typing || !store) return;
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
@@ -182,10 +194,6 @@
       } else if (mod && k === 'a') {
         e.preventDefault();
         store.selectAll();
-      } else if (k === 'escape') {
-        store.select([]);
-        shape = null;
-        sheet = sheet === 'shapes' ? null : sheet;
       } else if ((k === 'delete' || k === 'backspace') && store.selection.length) {
         e.preventDefault();
         store.removeSelected();
