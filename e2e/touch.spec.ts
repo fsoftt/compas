@@ -86,6 +86,7 @@ async function setup(page: Page) {
     await page.getByTestId('sheet-close').click();
   }
   await expect.poll(async () => (await state(page)).performers.length).toBe(14);
+  await page.getByTestId('fit').click(); // adding performers zooms in on them
   const cdp = await page.context().newCDPSession(page);
   return new Finger(page, cdp);
 }

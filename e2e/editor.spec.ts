@@ -100,8 +100,8 @@ for (const type of ['stage', 'field'] as const) {
       const a = s0.positions[id];
       const from = await toPage(page, a);
       // new performers start selected as a group; clear it to drag a single dot
-      const far = await toPage(page, { x: a.x - 8, y: a.y });
-      await page.mouse.click(far.x, far.y);
+      await page.keyboard.press('Escape');
+      expect((await state(page)).selection).toEqual([]);
       await drag(page, from, { x: from.x + 70, y: from.y + 40 });
       const s1 = await state(page);
       const b = s1.positions[id];
@@ -394,6 +394,7 @@ test.describe('regressions', () => {
     const s = await state(page);
     const id = s.performers[0].id;
     await page.getByTestId('tool-select').click();
+    await page.getByTestId('fit').click(); // adding performers zooms in on them; the targets are far away
     for (const [wx, wy, a, b] of [
       [72, 53.333, 'Sobre la yarda 35, lado 1', '0.3 pasos detrás del hash frontal'],
       [8, 30, '8 pasos fuera de la línea de gol, lado 1', '2 pasos detrás del hash trasero'],

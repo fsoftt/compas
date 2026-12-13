@@ -18,11 +18,17 @@ export interface Host {
   tool(): Tool;
   getShape(): ShapeState | null;
   setShape(s: ShapeState): void;
+  /** False while playing or between sets: the canvas is read only (pan and zoom still work). */
+  editable(): boolean;
+  playing(): boolean;
+  pause(): void;
+  /** Control handles of curved paths into the current set. */
+  ctrlHandles(): { id: string; pt: Pt }[];
   /** Ask for a redraw (requestAnimationFrame, only when dirty). */
   invalidate(): void;
 }
 
-type Mode = 'none' | 'pan' | 'pinch' | 'marquee' | 'dot' | 'rotate' | 'scale' | 'shape';
+type Mode = 'none' | 'pan' | 'pinch' | 'marquee' | 'dot' | 'rotate' | 'scale' | 'shape' | 'ctrl';
 
 const TAP_PX = 6;
 const LONG_PRESS_MS = 450;
@@ -34,7 +40,11 @@ export class Interaction {
   override: Record<string, Pt> | null = null;
   /** Marquee in screen css px. */
   marquee: Rect | null = null;
+  /** Live control point while dragging a curve handle. */
+  ctrlOverride: Record<string, Pt> | null = null;
   spaceDown = false;
+  /** Space was used to pan during this key press (so releasing it must not toggle playback). */
+  spacePanned = false;
 
   private pts = new Map<number, Pt>();
   private mode: Mode = 'none';
@@ -51,6 +61,8 @@ export class Interaction {
   private handleIdx = -1;
   private mods = false;
   private dragging = false;
+  private ro = false;
+  private ctrlId = '';
 
   constructor(private h: Host) {}
 
@@ -91,6 +103,7 @@ export class Interaction {
     clearTimeout(this.press);
     this.mode = 'none';
     this.override = null;
+    this.ctrlOverride = null;
     this.marquee = null;
     this.dragging = false;
     this.h.invalidate();
@@ -135,9 +148,27 @@ export class Interaction {
     const touch = e.pointerType !== 'mouse';
     const pos = store.positions();
 
-    if (e.button === 1 || this.spaceDown) {
+    this.ro = !this.h.editable();
+    if (this.ro && this.h.playing()) this.h.pause(); // a tap on the canvas pauses the show
+    if (e.button === 1 || this.spaceDown || this.ro) {
+      if (this.spaceDown) this.spacePanned = true;
       this.mode = 'pan';
       return;
+    }
+    const curves = this.h.ctrlHandles();
+    if (curves.length) {
+      const i = hitHandle(
+        curves.map((c) => c.pt),
+        view,
+        p.x,
+        p.y,
+        HANDLE_HIT_PX,
+      );
+      if (i >= 0) {
+        this.mode = 'ctrl';
+        this.ctrlId = curves[i].id;
+        return;
+      }
     }
     const shape = this.h.getShape();
     if (shape) {
@@ -279,6 +310,13 @@ export class Interaction {
         );
         break;
       }
+      case 'ctrl': {
+        const { w: vw, h: vh } = this.venue();
+        const q = clampPoint(snapPoint(this.world(p), store.project.settings.snap), vw, vh);
+        this.ctrlOverride = { [this.ctrlId]: q };
+        this.h.invalidate();
+        break;
+      }
       case 'shape': {
         const shape = this.h.getShape();
         if (shape) {
@@ -319,6 +357,9 @@ export class Interaction {
       case 'scale':
         if (this.override) store.moveTo(this.override, this.mode);
         break;
+      case 'ctrl':
+        if (this.ctrlOverride) store.setCtrl(this.ctrlOverride);
+        break;
       case 'marquee': {
         const r = this.marquee;
         if (r && (r.w > TAP_PX || r.h > TAP_PX)) {
@@ -328,7 +369,7 @@ export class Interaction {
         break;
       }
       case 'pan':
-        if (!this.moved && !this.mods) store.select([]);
+        if (!this.moved && !this.mods && !this.ro) store.select([]);
         break;
     }
     this.reset();

@@ -74,12 +74,47 @@ describe('field readout', () => {
 describe('stage / street readout', () => {
   it('relative to center in steps and meters', () => {
     const r = readout({ type: 'stage', width: 48, depth: 32 }, 30, 10);
-    expect(r).toEqual({ kind: 'center', x: 6, y: -6, xm: 3.4, ym: -3.4 });
+    expect(r).toEqual({
+      kind: 'center',
+      venue: 'stage',
+      x: 6,
+      y: -6,
+      xm: 3.4,
+      ym: -3.4,
+      xDir: 'pos',
+      yDir: 'neg',
+    });
   });
   it('street center is mid length and mid width', () => {
     const r = readout({ type: 'street', width: 16, length: 400 }, 200, 8);
     expect(r).toMatchObject({ kind: 'center', x: 0, y: 0 });
     expect(readout({ type: 'street', width: 16, length: 400 }, 210, 12)).toMatchObject({ x: 10, y: 4 });
+  });
+});
+
+describe('direction words', () => {
+  const stage = { type: 'stage', width: 48, depth: 32 } as const;
+  const street = { type: 'street', width: 16, length: 400 } as const;
+  const text = (lang: 'es' | 'en', v: Parameters<typeof readout>[0], x: number, y: number) =>
+    formatReadout(readout(v, x, y), (k, p) => translate(lang, k, p));
+  it('stage: left/right and front/back from the audience (y grows toward the front)', () => {
+    expect(text('es', stage, 30, 10)).toEqual([
+      '6 pasos (3.4 m) a la derecha del centro',
+      '6 pasos (3.4 m) hacia el fondo',
+    ]);
+    expect(text('en', stage, 18, 22)).toEqual([
+      '6 steps (3.4 m) left of center',
+      '6 steps (3.4 m) toward the front',
+    ]);
+    expect(text('en', stage, 24, 16)).toEqual(['Centered left-right', 'Centered front-back']);
+  });
+  it('street: ahead/behind and left/right in the parade direction', () => {
+    expect(text('es', street, 210, 12)[0]).toContain('adelante');
+    expect(text('es', street, 210, 12)[1]).toContain('a la derecha');
+    expect(text('es', street, 190, 4)[0]).toContain('atrás');
+    expect(text('es', street, 190, 4)[1]).toContain('a la izquierda');
+    expect(text('en', street, 210, 4)).toEqual(['10 steps (5.7 m) ahead of center', '4 steps (2.3 m) to the left']);
+    expect(text('en', street, 200, 8)).toEqual(['At the middle of the route', 'On the street center line']);
   });
 });
 

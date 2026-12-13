@@ -67,14 +67,21 @@ describe('project', () => {
       settings: { showGrid: false },
     } as unknown as Project;
     const m = migrateProject(v1);
-    expect(m.schemaVersion).toBe(2);
+    expect(m.schemaVersion).toBe(SCHEMA_VERSION);
     expect(m.sets).toHaveLength(1);
     expect(m.sets[0].counts).toBe(16);
     expect(Object.keys(m.sets[0].positions).sort()).toEqual(['a', 'b', 'c']);
     expect(m.sets[0].positions.a).toEqual({ x: 24, y: 16 });
     expect(m.sections.map((s) => s.id).sort()).toEqual(['brass', 'default']);
     expect(m.performers.every((p) => p.section)).toBe(true);
-    expect(m.settings).toMatchObject({ showGrid: false, snap: 'step', showGhost: true, showPaths: true });
+    expect(m.settings).toMatchObject({
+      showGrid: false,
+      snap: 'step',
+      showGhost: true,
+      showPaths: true,
+      tempo: 120,
+      easing: 'none',
+    });
     // idempotent
     expect(migrateProject(m)).toEqual(m);
   });
@@ -94,5 +101,50 @@ describe('project', () => {
     expect(m.sets[0].counts).toBe(16);
     expect(m.sets[1]).toMatchObject({ counts: 8 });
     expect(m.sets[1].positions.a).toEqual({ x: 24, y: 16 });
+  });
+});
+
+describe('migration v2 -> v3 (M2)', () => {
+  const v2 = () =>
+    ({
+      schemaVersion: 2,
+      id: 'p2',
+      name: 'm1 project',
+      createdAt: 1,
+      updatedAt: 2,
+      venue: { type: 'stage', width: 48, depth: 32 },
+      sections: [],
+      performers: [{ id: 'a', label: 'T1', color: '#f00' }],
+      sets: [
+        { id: 's1', name: 'One', counts: 16, positions: { a: { x: 3, y: 4 } } },
+        { id: 's2', name: 'Two', counts: 8, positions: { a: { x: 9, y: 4, path: 'straight' } } },
+      ],
+      settings: { showGrid: false, snap: 'half', showGhost: true, showPaths: false, custom: 7 },
+    }) as unknown as Project;
+
+  it('adds hold = 0 per set, tempo and easing; keeps everything else', () => {
+    const m = migrateProject(v2());
+    expect(m.schemaVersion).toBe(3);
+    expect(m.sets.map((s) => s.hold)).toEqual([0, 0]);
+    expect(m.sets[1].positions.a).toEqual({ x: 9, y: 4, path: 'straight' });
+    expect(m.settings).toMatchObject({
+      tempo: 120,
+      easing: 'none',
+      snap: 'half',
+      showPaths: false,
+      custom: 7,
+    });
+  });
+  it('is idempotent and does not touch a v3 project', () => {
+    const once = migrateProject(v2());
+    expect(migrateProject(once)).toEqual(once);
+    const s = { ...once, sets: once.sets.map((x) => ({ ...x, hold: 4 })) };
+    expect(migrateProject(s).sets.map((x) => x.hold)).toEqual([4, 4]);
+  });
+  it('a fresh project is already v3 with zero holds', () => {
+    const p = createProject('n', defaultVenue('street'));
+    expect(p.schemaVersion).toBe(3);
+    expect(p.sets[0].hold).toBe(0);
+    expect(migrateProject(p)).toEqual(p);
   });
 });

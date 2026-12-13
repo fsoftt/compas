@@ -1,6 +1,7 @@
 import type { Pt, Rect } from './geometry';
 import { selectionHandles } from './hit';
-import type { DrillSet, Performer } from './model';
+import { followCtrl, stepInfo, type StepLevel } from './animation';
+import type { DrillSet, Easing, Performer, SetPosition } from './model';
 import { worldToScreen, type View } from './viewport';
 
 /** World size of a dot: ~0.75 step across. */
@@ -22,14 +23,32 @@ export interface SceneInput {
   selection: ReadonlySet<string>;
   /** Positions that override the set's while dragging (live preview). */
   override?: Record<string, Pt> | null;
+  /** Project easing: step size is judged at the peak stride when easing is on. */
+  easing?: Easing;
   showGhost: boolean;
   showPaths: boolean;
   selBox: Rect | null;
   /** Screen-space marquee rectangle. */
   marquee: Rect | null;
+  /** Playback / scrubbing: dots are drawn at `override` (the animated positions) and paths still lead to the set. */
+  anim?: boolean;
+  /** Live control points while dragging a curve handle. */
+  ctrlOverride?: Record<string, Pt> | null;
+  /** Recent positions per performer, oldest first (trails). */
+  trails?: Record<string, Pt[]> | null;
+  /** Draggable control handles of curved paths into the current set (edit mode). */
+  ctrlHandles?: { id: string; pt: Pt }[];
   /** Shape tool preview: target points and control handles (world space). */
   shape?: { points: Pt[]; controls: Pt[]; closed?: boolean } | null;
 }
+
+/** Path colours by step size: within 8 to 5, faster than that, over the maximum. */
+export const LEVEL_COLOR: Record<StepLevel, string> = {
+  still: '#9a98b4',
+  ok: '#3ddc84',
+  fast: '#ffb020',
+  over: '#ff4d4d',
+};
 
 export const dotRadiusPx = (view: View) => Math.max(MIN_DOT_PX, DOT_RADIUS * view.scale);
 
@@ -44,27 +63,57 @@ export function drawScene(
   const rpx = dotRadiusPx(view);
   const S = (p: Pt) => worldToScreen(view, p.x, p.y);
   const pos = (id: string): Pt | undefined => inp.override?.[id] ?? inp.set.positions[id];
+  /** Control point of a curved path into this set, following a dot that is being dragged (live preview). */
+  const liveCtrl = (id: string, stored: Pt): Pt => {
+    const o = inp.ctrlOverride?.[id];
+    if (o) return o;
+    const drag = inp.anim ? undefined : inp.override?.[id];
+    const a = inp.prevSet?.positions[id];
+    const base = inp.set.positions[id];
+    return drag && a && base ? followCtrl(stored, a, base, a, drag) : stored;
+  };
 
-  // faint paths and ghosts of the previous set
+  // paths into this set (coloured by step size) and ghosts of the previous set
   if (inp.prevSet && (inp.showGhost || inp.showPaths)) {
     for (const pf of inp.performers) {
       const a = inp.prevSet.positions[pf.id];
-      const b = pos(pf.id);
-      if (!a || !b) continue;
+      const base = inp.set.positions[pf.id];
+      if (!a || !base) continue;
+      const drag = inp.anim ? undefined : inp.override?.[pf.id];
+      const ctrlO = inp.ctrlOverride?.[pf.id];
+      const b: SetPosition = {
+        x: drag?.x ?? base.x,
+        y: drag?.y ?? base.y,
+        path: ctrlO ? 'curve' : base.path,
+        ctrl: base.path === 'curve' && base.ctrl ? liveCtrl(pf.id, base.ctrl) : ctrlO,
+      };
       const sa = S(a);
-      if (inp.showPaths && (a.x !== b.x || a.y !== b.y)) {
+      const curved = b.path === 'curve' && b.ctrl;
+      if (inp.showPaths && (a.x !== b.x || a.y !== b.y || curved)) {
         const sb = S(b);
-        ctx.strokeStyle = pf.color;
-        ctx.globalAlpha = 0.45;
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([4, 4]);
-        ctx.beginPath();
-        ctx.moveTo(sa.x, sa.y);
-        ctx.lineTo(sb.x, sb.y);
+        const info = stepInfo(a, b, inp.set.counts, undefined, inp.easing);
+        const strong = inp.selection.has(pf.id) || info.level === 'over';
+        const trace = () => {
+          ctx.beginPath();
+          ctx.moveTo(sa.x, sa.y);
+          if (curved) {
+            const c = S(b.ctrl!);
+            ctx.quadraticCurveTo(c.x, c.y, sb.x, sb.y);
+          } else ctx.lineTo(sb.x, sb.y);
+        };
+        ctx.globalAlpha = strong ? 0.9 : 0.6;
+        ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+        ctx.lineWidth = strong ? 4.2 : 3.2;
+        trace();
+        ctx.stroke();
+        ctx.strokeStyle = LEVEL_COLOR[info.level];
+        ctx.lineWidth = strong ? 2.4 : 1.6;
+        if (info.level !== 'over') ctx.setLineDash([5, 4]);
+        trace();
         ctx.stroke();
         ctx.setLineDash([]);
       }
-      if (inp.showGhost) {
+      if (inp.showGhost && !inp.anim) {
         ctx.globalAlpha = 0.4;
         ctx.strokeStyle = pf.color;
         ctx.lineWidth = 1.5;
@@ -74,6 +123,25 @@ export function drawScene(
       }
       ctx.globalAlpha = 1;
     }
+  }
+
+  // trails
+  if (inp.trails) {
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.55;
+    for (const pf of inp.performers) {
+      const tr = inp.trails[pf.id];
+      if (!tr || tr.length < 2) continue;
+      ctx.strokeStyle = pf.color;
+      ctx.beginPath();
+      tr.forEach((p, i) => {
+        const s = S(p);
+        if (i) ctx.lineTo(s.x, s.y);
+        else ctx.moveTo(s.x, s.y);
+      });
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
   }
 
   // dots
@@ -139,6 +207,41 @@ export function drawScene(
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(s.x, s.y, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  // control handles of curved paths
+  if (inp.ctrlHandles?.length && inp.prevSet) {
+    for (const h of inp.ctrlHandles) {
+      const a = inp.prevSet.positions[h.id];
+      const b = pos(h.id);
+      const c = S(liveCtrl(h.id, h.pt));
+      if (a && b) {
+        ctx.strokeStyle = pal.accent;
+        ctx.globalAlpha = 0.5;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        const sa = S(a);
+        const sb = S(b);
+        ctx.beginPath();
+        ctx.moveTo(sa.x, sa.y);
+        ctx.lineTo(c.x, c.y);
+        ctx.lineTo(sb.x, sb.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      }
+      ctx.fillStyle = pal.accent;
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y - 14);
+      ctx.lineTo(c.x + 14, c.y);
+      ctx.lineTo(c.x, c.y + 14);
+      ctx.lineTo(c.x - 14, c.y);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
     }

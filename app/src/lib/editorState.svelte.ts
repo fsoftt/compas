@@ -12,15 +12,31 @@ import {
   renameSet,
   reorderSet,
   setCounts,
+  setHold,
+  setPaths,
   updateSection,
+  type PathChange,
   type Move,
   type ProjectCommand,
 } from './commands';
+import {
+  buildTimeline,
+  clampTime,
+  defaultCtrl,
+  nearestSet,
+  nextCount,
+  nextSetTime,
+  prevCount,
+  prevSetTime,
+  setAt,
+  stepInfos,
+} from './animation';
 import {
   DEFAULT_COUNTS,
   newId,
   newSet,
   venueSize,
+  type DrillSet,
   type Performer,
   type Project,
   type Section,
@@ -28,7 +44,14 @@ import {
 import { nextLabelNumber, placeBlock } from './placement';
 import { presetById } from './presets';
 import { saveProject } from './storage';
+import { clearDirtySnapshot, writeDirtySnapshot } from './recovery';
 import { defaultRegion } from './viewport';
+
+/** Most curve handles drawn at once. */
+export const MAX_HANDLES = 8;
+
+/** Autosave delay after the last change. */
+export const SAVE_DEBOUNCE_MS = 300;
 
 export type SaveState = 'saved' | 'saving' | 'error';
 
@@ -38,10 +61,20 @@ export class EditorStore {
   /** Bumped on every change; the renderer and autosave watch it. */
   rev = $state(0);
   selection = $state<string[]>([]);
-  curSet = $state(0);
+  private _cur = $state(0);
+  /** Playback clock in counts. Equals the arrival time of `curSet` while editing. */
+  time = $state(0);
+  playing = $state(false);
+  // playback preferences (not part of the project)
+  speed = $state(1);
+  loop = $state(false);
+  trails = $state(false);
+  metronome = $state(false);
   save = $state<SaveState>('saved');
   canUndo = $state(false);
   canRedo = $state(false);
+  /** Bumped when the view should fit the current selection (e.g. after adding performers). */
+  focusSeq = $state(0);
 
   private history = new History<Project>();
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -50,6 +83,26 @@ export class EditorStore {
 
   constructor(p: Project) {
     this.project = p;
+  }
+
+  /** Timeline of the project (recomputed on every change). */
+  tl = $derived.by(() => {
+    void this.rev;
+    return buildTimeline(this.project.sets);
+  });
+  /** Every performer stands exactly on a set (arrived or holding). */
+  atSet = $derived(setAt(this.tl, this.time).onSet);
+  /** Editing is allowed only when stopped exactly on a set. */
+  editable = $derived(!this.playing && this.atSet);
+
+  get curSet() {
+    return this._cur;
+  }
+  /** Jump to a set (its arrival time). */
+  set curSet(i: number) {
+    const n = this.project.sets.length;
+    this._cur = Math.max(0, Math.min(n - 1, i));
+    this.time = this.tl.arrive[this._cur] ?? 0;
   }
 
   get set() {
@@ -64,7 +117,7 @@ export class EditorStore {
     return this.set.positions;
   }
 
-  private touch(undone?: ProjectCommand) {
+  private touch(undone?: ProjectCommand, wasAtSet = false) {
     this.rev++;
     this.canUndo = this.history.canUndo;
     this.canRedo = this.history.canRedo;
@@ -73,6 +126,7 @@ export class EditorStore {
     if (this.selection.some((id) => !ids.includes(id)))
       this.selection = this.selection.filter((id) => ids.includes(id));
     if (this.curSet >= this.project.sets.length) this.curSet = this.project.sets.length - 1;
+    else if (wasAtSet) this.time = this.tl.arrive[this._cur]; // counts or holds changed: stay on the set
     // undo/redo of a change in another set: show it
     if (undone?.setId) {
       const i = this.project.sets.findIndex((s) => s.id === undone.setId);
@@ -82,22 +136,26 @@ export class EditorStore {
   }
 
   exec(cmd: ProjectCommand) {
+    if (!this.editable) return;
     this.history.exec(this.project, cmd);
-    this.touch();
+    this.touch(undefined, true);
   }
   undo() {
+    if (!this.editable) return;
     const c = this.history.undo(this.project);
-    if (c) this.touch(c);
+    if (c) this.touch(c, true);
   }
   redo() {
+    if (!this.editable) return;
     const c = this.history.redo(this.project);
-    if (c) this.touch(c);
+    if (c) this.touch(c, true);
   }
 
   /** Non-undoable settings change (grid, snap, ghost...). */
   setSetting<K extends keyof Project['settings']>(key: K, value: Project['settings'][K]) {
     this.project.settings[key] = value;
     this.rev++;
+    if (this.atSet) this.time = this.tl.arrive[this._cur] ?? this.time;
     this.markDirty();
   }
 
@@ -106,7 +164,7 @@ export class EditorStore {
     this.dirty = true;
     this.save = 'saving';
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.flush(), 500);
+    this.timer = setTimeout(() => void this.flush(), SAVE_DEBOUNCE_MS);
   }
 
   /** Write now (also used on page hide). Async; never blocks the UI. */
@@ -115,15 +173,30 @@ export class EditorStore {
     if (!this.dirty) return this.saving;
     this.dirty = false;
     const snap = $state.snapshot(this.project) as Project;
+    const stamp = Date.now();
     this.saving = this.saving
-      .then(() => saveProject(snap))
+      .then(() => saveProject(snap, stamp))
       .then(() => {
-        if (!this.dirty) this.save = 'saved';
+        if (!this.dirty) {
+          this.save = 'saved';
+          clearDirtySnapshot(snap.id);
+        }
       })
       .catch(() => {
         this.save = 'error';
       });
     return this.saving;
+  }
+
+  /**
+   * Page is going away (pagehide / tab hidden): start the async save and also write the project to
+   * localStorage synchronously, because an IndexedDB write may never finish. loadProject recovers it.
+   */
+  flushNow() {
+    if (this.dirty || this.save === 'saving') {
+      writeDirtySnapshot($state.snapshot(this.project) as Project, Date.now());
+    }
+    void this.flush();
   }
 
   // ---- selection ------------------------------------------------------------------------
@@ -193,13 +266,14 @@ export class EditorStore {
       section: sec.id,
       color,
     }));
-    const { h } = venueSize(this.project.venue);
+    const { w, h } = venueSize(this.project.venue);
     const region = defaultRegion(this.project.venue);
     const c = { x: region.x + region.w / 2, y: Math.min(h, Math.max(0, region.y + region.h / 2)) };
     const taken = Object.values(this.positions());
-    const pts = placeBlock(n, c, taken);
+    const pts = placeBlock(n, c, taken, 2, 2, { w, h });
     this.exec(addPerformers(performers, pts, existing ? [] : [{ ...sec, prefix, color }]));
     this.select(performers.map((p) => p.id));
+    this.focusSeq++;
   }
 
   removeSelected() {
@@ -216,19 +290,25 @@ export class EditorStore {
   // ---- sets -----------------------------------------------------------------------------
   /** New set after the current one with the same positions. */
   addSet() {
-    const src = this.set;
-    const s = newSet(`Set ${this.project.sets.length + 1}`, DEFAULT_COUNTS, cloneSet(src).positions);
+    if (!this.editable) return;
+    const s = newSet(`Set ${this.project.sets.length + 1}`, DEFAULT_COUNTS, straightPositions(this.set));
     this.exec(insertSet(s, this.curSet + 1));
     this.curSet += 1;
   }
   duplicateSet(suffix: string) {
-    const src = cloneSet(this.set);
-    const s = { ...src, id: newId(), name: `${src.name} ${suffix}` };
+    if (!this.editable) return;
+    const src = this.set;
+    const s: DrillSet = {
+      ...cloneSet(src),
+      id: newId(),
+      name: `${src.name} ${suffix}`,
+      positions: straightPositions(src),
+    };
     this.exec(insertSet(s, this.curSet + 1));
     this.curSet += 1;
   }
   deleteSet() {
-    if (this.project.sets.length <= 1) return;
+    if (!this.editable || this.project.sets.length <= 1) return;
     const i = this.curSet;
     this.exec(deleteSet(i));
     this.curSet = Math.min(i, this.project.sets.length - 1);
@@ -237,17 +317,145 @@ export class EditorStore {
     const n = name.trim();
     if (n && n !== this.set.name) this.exec(renameSet(this.set.id, n));
   }
+  setHold(hold: number) {
+    const h = Math.max(0, Math.min(999, Math.round(hold)));
+    if (Number.isFinite(h) && h !== this.set.hold) this.exec(setHold(this.set.id, h));
+  }
   setCounts(counts: number) {
     const c = Math.max(1, Math.min(999, Math.round(counts)));
     if (Number.isFinite(c) && c !== this.set.counts) this.exec(setCounts(this.set.id, c));
   }
   moveSet(dir: -1 | 1) {
+    if (!this.editable) return;
     const to = this.curSet + dir;
     if (to < 0 || to >= this.project.sets.length) return;
     this.exec(reorderSet(this.curSet, to, this.set.id));
     this.curSet = to;
   }
+  /** Jump to a set (stops playback). */
   goSet(i: number) {
-    this.curSet = Math.max(0, Math.min(this.project.sets.length - 1, i));
+    this.playing = false;
+    this.curSet = i;
   }
+
+  // ---- animation clock ------------------------------------------------------------------
+  /** Total length of the show in counts. */
+  get total() {
+    return this.tl.total;
+  }
+  /** Move the clock to a count. On a set the editor shows that set; between sets it is read only. */
+  seek(t: number) {
+    const c = clampTime(this.tl, t);
+    const a = setAt(this.tl, c);
+    this._cur = a.setIndex;
+    const exact = this.tl.arrive[a.setIndex];
+    // snap when within a hair of the arrival so an exact set is editable despite float noise
+    this.time = a.onSet && Math.abs(c - exact) < 1e-6 ? exact : c;
+  }
+  /** Seek and stop. */
+  scrubTo(t: number) {
+    this.playing = false;
+    this.seek(t);
+  }
+  /** Jump to the next / previous set arrival. */
+  gotoNextSet() {
+    this.scrubTo(nextSetTime(this.tl, this.time));
+  }
+  gotoPrevSet() {
+    this.scrubTo(prevSetTime(this.tl, this.time));
+  }
+  nextCount() {
+    this.scrubTo(nextCount(this.tl, this.time));
+  }
+  prevCount() {
+    this.scrubTo(prevCount(this.tl, this.time));
+  }
+  /** Leave a between-sets view for the nearest set. */
+  returnToSet() {
+    this.goSet(nearestSet(this.tl, this.time));
+  }
+  play() {
+    if (this.total <= 0) return;
+    if (this.time >= this.total - 1e-9) this.seek(0);
+    this.playing = true;
+  }
+  pause() {
+    this.playing = false;
+  }
+  togglePlay() {
+    if (this.playing) this.pause();
+    else this.play();
+  }
+
+  // ---- paths ----------------------------------------------------------------------------
+  /** Step size of everyone walking into the current set (empty on the first set). */
+  stepInfos() {
+    return stepInfos(this.project, this.curSet);
+  }
+  private pathOf(id: string) {
+    const p = this.set.positions[id];
+    return p ? { path: p.path, ctrl: p.ctrl ? { ...p.ctrl } : undefined } : undefined;
+  }
+  /** Curve (or straighten) the incoming path of the selected performers. */
+  setCurved(ids: string[], curved: boolean) {
+    if (this.curSet === 0) return;
+    const prev = this.prevSet;
+    if (!prev) return;
+    const changes: PathChange[] = [];
+    for (const id of ids) {
+      const from = this.pathOf(id);
+      const a = prev.positions[id];
+      const b = this.set.positions[id];
+      if (!from || !a || !b) continue;
+      if (curved) {
+        if (from.path === 'curve' && from.ctrl) continue;
+        changes.push({ id, from, to: { path: 'curve', ctrl: from.ctrl ?? defaultCtrl(a, b) } });
+      } else if (from.path === 'curve' || from.ctrl) {
+        changes.push({ id, from, to: {} });
+      }
+    }
+    if (changes.length) this.exec(setPaths(this.set.id, changes, curved ? 'curve' : 'straight'));
+  }
+  /** Move the control point of one curved path. */
+  setCtrl(updates: Record<string, Pt>) {
+    const changes: PathChange[] = [];
+    for (const [id, c] of Object.entries(updates)) {
+      const from = this.pathOf(id);
+      if (!from) continue;
+      changes.push({ id, from, to: { path: 'curve', ctrl: { x: c.x, y: c.y } } });
+    }
+    if (changes.length) this.exec(setPaths(this.set.id, changes, 'curveHandle'));
+  }
+  /** Selected performers whose path into the current set is a curve with a control point. */
+  private curvedSelection(): string[] {
+    if (this.curSet === 0) return [];
+    return this.selection.filter((id) => {
+      const p = this.set.positions[id];
+      return p?.path === 'curve' && p.ctrl;
+    });
+  }
+  /**
+   * Control handles (world space) of the selected performers' curved paths into the current set.
+   * Capped at MAX_HANDLES (first selected first) so a big group does not bury the canvas in diamonds.
+   */
+  ctrlHandles(): { id: string; pt: Pt }[] {
+    if (!this.editable) return [];
+    return this.curvedSelection()
+      .slice(0, MAX_HANDLES)
+      .map((id) => {
+        const c = this.set.positions[id].ctrl!;
+        return { id, pt: { x: c.x, y: c.y } };
+      });
+  }
+  /** Curved paths of the selection that have no handle because of the cap. */
+  hiddenHandles(): number {
+    return Math.max(0, this.curvedSelection().length - MAX_HANDLES);
+  }
+}
+
+/** Positions of a set without path info: a new set starts at the same points and walks straight. */
+function straightPositions(src: DrillSet): DrillSet['positions'] {
+  const out: DrillSet['positions'] = {};
+  for (const [id, p] of Object.entries(src.positions)) out[id] = { x: p.x, y: p.y };
+  return out;
 }

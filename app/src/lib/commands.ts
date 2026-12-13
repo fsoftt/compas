@@ -1,6 +1,7 @@
+import { followCtrl } from './animation';
 import type { Pt } from './geometry';
 import type { Command } from './history';
-import type { DrillSet, Performer, Project, Section } from './model';
+import type { DrillSet, Performer, PathKind, Project, Section, SetPosition } from './model';
 
 /** `setId`: the set a command changes, so undo/redo can jump there instead of changing something off-screen. */
 export type ProjectCommand = Command<Project> & { setId?: string };
@@ -23,7 +24,19 @@ function setPos(p: Project, setId: string, id: string, pt: Pt) {
 
 const moveLists = new WeakMap<object, Move[]>();
 
-/** Move performers within one set. Pass mergeKey to coalesce rapid repeats (nudges). */
+/** A curve control point changed by a move, with the value to restore on undo. */
+interface CtrlRestore {
+  setId: string;
+  id: string;
+  before: Pt;
+}
+const ctrlLogs = new WeakMap<object, CtrlRestore[]>();
+
+/**
+ * Move performers within one set. Pass mergeKey to coalesce rapid repeats (nudges).
+ * Curved paths follow: the control point of the path into this set (the dot is its end) and of the
+ * path out of it into the next set (the dot is its start) keep their place relative to the segment.
+ */
 export function movePerformers(
   setId: string,
   moves: Move[],
@@ -31,17 +44,48 @@ export function movePerformers(
   mergeKey?: string,
 ): ProjectCommand {
   const all = moves.map((m) => ({ ...m }));
+  let ctrlLog: CtrlRestore[] = [];
   const cmd: ProjectCommand = {
     label,
     mergeKey,
-    apply: (p) => all.forEach((m) => setPos(p, setId, m.id, m.to)),
-    revert: (p) => all.forEach((m) => setPos(p, setId, m.id, m.from)),
+    apply(p) {
+      ctrlLog = [];
+      const i = p.sets.findIndex((s) => s.id === setId);
+      const set = p.sets[i];
+      const prev = p.sets[i - 1];
+      const next = p.sets[i + 1];
+      for (const m of all) {
+        const into = set?.positions[m.id];
+        const a = prev?.positions[m.id];
+        if (into?.path === 'curve' && into.ctrl && a) {
+          ctrlLog.push({ setId, id: m.id, before: { ...into.ctrl } });
+          into.ctrl = followCtrl(into.ctrl, a, m.from, a, m.to);
+        }
+        const out = next?.positions[m.id];
+        if (out?.path === 'curve' && out.ctrl) {
+          ctrlLog.push({ setId: next.id, id: m.id, before: { ...out.ctrl } });
+          out.ctrl = followCtrl(out.ctrl, m.from, out, m.to, out);
+        }
+      }
+      ctrlLogs.set(cmd, ctrlLog);
+      all.forEach((m) => setPos(p, setId, m.id, m.to));
+    },
+    revert(p) {
+      all.forEach((m) => setPos(p, setId, m.id, m.from));
+      for (const r of ctrlLog) {
+        const pos = p.sets.find((s) => s.id === r.setId)?.positions[r.id];
+        if (pos) pos.ctrl = { ...r.before };
+      }
+    },
     merge(next) {
       for (const n of moveLists.get(next) ?? []) {
         const mine = all.find((m) => m.id === n.id);
         if (mine) mine.to = n.to;
         else all.push({ ...n });
       }
+      // keep the oldest control point to restore on undo
+      for (const r of ctrlLogs.get(next) ?? [])
+        if (!ctrlLog.some((x) => x.setId === r.setId && x.id === r.id)) ctrlLog.push(r);
     },
   };
   cmd.setId = setId;
@@ -213,6 +257,57 @@ export function setCounts(id: string, counts: number): ProjectCommand {
       const s = p.sets.find((x) => x.id === id);
       if (s) s.counts = before;
     },
+  };
+}
+
+export function setHold(id: string, hold: number): ProjectCommand {
+  let before = 0;
+  return {
+    label: 'setHold',
+    setId: id,
+    apply(p) {
+      const s = p.sets.find((x) => x.id === id);
+      if (!s) return;
+      before = s.hold;
+      s.hold = hold;
+    },
+    revert(p) {
+      const s = p.sets.find((x) => x.id === id);
+      if (s) s.hold = before;
+    },
+  };
+}
+
+export type PathState = Pick<SetPosition, 'path' | 'ctrl'>;
+export interface PathChange {
+  id: string;
+  from: PathState;
+  to: PathState;
+}
+
+function applyPath(pos: SetPosition | undefined, st: PathState) {
+  if (!pos) return;
+  if (st.path && st.path !== 'straight') pos.path = st.path as PathKind;
+  else delete pos.path;
+  if (st.ctrl) pos.ctrl = { x: st.ctrl.x, y: st.ctrl.y };
+  else delete pos.ctrl;
+}
+
+/** Change how performers walk into a set: straight or curved, and the curve's control point. */
+export function setPaths(
+  setId: string,
+  changes: PathChange[],
+  label = 'path',
+  mergeKey?: string,
+): ProjectCommand {
+  const all = changes.map((c) => ({ id: c.id, from: { ...c.from }, to: { ...c.to } }));
+  const find = (p: Project) => p.sets.find((s) => s.id === setId);
+  return {
+    label,
+    setId,
+    mergeKey,
+    apply: (p) => all.forEach((c) => applyPath(find(p)?.positions[c.id], c.to)),
+    revert: (p) => all.forEach((c) => applyPath(find(p)?.positions[c.id], c.from)),
   };
 }
 
