@@ -40,6 +40,7 @@ export interface Unpacked {
   audio?: AudioPayload;
 }
 
+// eslint-disable-next-line no-control-regex
 const safeName = (n: string) => n.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').slice(0, 120) || 'audio';
 
 /** Zip a project (and its audio). The audio is stored, not deflated: it is already compressed. */

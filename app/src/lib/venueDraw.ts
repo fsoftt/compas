@@ -90,3 +90,18 @@ export function drawWindow(venue: Venue, pts: Pt[], minLen = 48): Rect {
 
 /** Pixel-free help for dot radius in world units: about 1.1 steps, readable at the usual diagram sizes. */
 export const DOT_R = 1.6;
+
+/** Arrow head at `tip`, seen from `prev` (world units): the "x,y x,y x,y" points of a triangle. */
+export function arrowHead(prev: Pt, tip: Pt, size: number): string {
+  const dx = tip.x - prev.x;
+  const dy = tip.y - prev.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-6) return '';
+  const ux = dx / len;
+  const uy = dy / len;
+  const bx = tip.x - ux * size;
+  const by = tip.y - uy * size;
+  const px = -uy * size * 0.5;
+  const py = ux * size * 0.5;
+  return `${tip.x},${tip.y} ${bx + px},${by + py} ${bx - px},${by - py}`;
+}

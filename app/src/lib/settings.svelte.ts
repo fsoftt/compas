@@ -2,6 +2,7 @@ import { detectLang, translate, type Lang } from './i18n';
 import type { RotateMode } from './viewport';
 
 export type Theme = 'dark' | 'light';
+export type PageSize = 'letter' | 'a4';
 
 function read<T extends string>(key: string, ok: T[], fallback: T): T {
   try {
@@ -18,6 +19,8 @@ class Settings {
   theme = $state<Theme>(read<Theme>('compas.theme', ['dark', 'light'], 'dark'));
 
   rotateView = $state<RotateMode>(read<RotateMode>('compas.rotateView', ['auto', 'always', 'never'], 'auto'));
+
+  pageSize = $state<PageSize>(read<PageSize>('compas.pageSize', ['letter', 'a4'], 'letter'));
 
   constructor() {
     this.apply();
@@ -37,6 +40,14 @@ class Settings {
     this.rotateView = m;
     try {
       localStorage.setItem('compas.rotateView', m);
+    } catch {
+      /* storage blocked */
+    }
+  }
+  setPageSize(p: PageSize) {
+    this.pageSize = p;
+    try {
+      localStorage.setItem('compas.pageSize', p);
     } catch {
       /* storage blocked */
     }

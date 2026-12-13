@@ -9,6 +9,7 @@
   import Transport from '../editor/Transport.svelte';
   import PathSheet from '../editor/PathSheet.svelte';
   import MusicSheet from '../editor/MusicSheet.svelte';
+  import ExportDialog from './ExportDialog.svelte';
   import { loadProject } from '../lib/recovery';
   import { venueSize } from '../lib/model';
   import { t, settings } from '../lib/settings.svelte';
@@ -49,6 +50,14 @@
   let box = $state<HTMLDivElement>();
   let tool = $state<Tool>(matchMedia('(pointer: coarse)').matches ? 'pan' : 'select');
   let sheet = $state<Sheet>(null);
+  let exporting = $state(false);
+  /** Open "Mi hoja" for the selected performer (after saving, so the sheet sees the latest edits). */
+  async function openMySheet() {
+    if (!store) return;
+    const pid = store.selection.length === 1 ? store.selection[0] : '';
+    await store.flush();
+    go(`#/p/${store.project.id}/sheet${pid ? `/${encodeURIComponent(pid)}` : ''}`);
+  }
   let shape = $state<ShapeState | null>(null);
   let view: View = { scale: 1, ox: 0, oy: 0, rot: 0 };
   let size = { w: 0, h: 0 };
@@ -684,7 +693,12 @@
         {:else if sheet === 'path'}
           <PathSheet {store} />
         {:else if sheet === 'view'}
-          <ViewSheet {store} onfit={fit} />
+          <ViewSheet
+            {store}
+            onfit={fit}
+            onsheet={() => void openMySheet()}
+            onexport={() => (exporting = true)}
+          />
         {:else if sheet === 'music' && ctl}
           <MusicSheet {store} {ctl} {engine} {wide} />
         {/if}
@@ -789,6 +803,14 @@
     {#if store}<SetsStrip {store} />{/if}
   </div>
 </section>
+
+{#if exporting && store}
+  <ExportDialog
+    project={$state.snapshot(store.project) as Project}
+    performerId={store.selection.length === 1 ? store.selection[0] : undefined}
+    onclose={() => (exporting = false)}
+  />
+{/if}
 
 <style>
   .editor {

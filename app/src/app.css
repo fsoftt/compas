@@ -120,3 +120,21 @@ a {
   background: var(--bg);
   padding: 0 14px;
 }
+
+@media print {
+  html,
+  body,
+  #app,
+  .shell,
+  main {
+    height: auto !important;
+    overflow: visible !important;
+  }
+  body {
+    background: #fff;
+    color: #000;
+  }
+  nav {
+    display: none !important;
+  }
+}

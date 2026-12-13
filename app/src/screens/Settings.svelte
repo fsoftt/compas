@@ -1,6 +1,24 @@
 <script lang="ts">
   import { t, settings } from '../lib/settings.svelte';
+  import { formatBytes } from '../lib/audioFile';
+  import { isPersisted, requestPersist, storageUsage, type StorageUsage } from '../lib/storageInfo';
   const version = __APP_VERSION__;
+
+  let usage = $state<StorageUsage | undefined>();
+  let usageLoaded = $state(false);
+  let persisted = $state(false);
+  let denied = $state(false);
+  async function refreshStorage() {
+    usage = await storageUsage();
+    persisted = await isPersisted();
+    usageLoaded = true;
+  }
+  void refreshStorage();
+  async function persist() {
+    denied = false;
+    persisted = await requestPersist();
+    denied = !persisted;
+  }
 </script>
 
 <section class="page">
@@ -52,6 +70,44 @@
       {/each}
     </div>
     <p class="hint">{t('settings.rotateHint')}</p>
+  </div>
+
+  <div class="group card">
+    <h2>{t('settings.pageSize')}</h2>
+    <div class="seg">
+      {#each ['letter', 'a4'] as const as k (k)}
+        <button
+          class:sel={settings.pageSize === k}
+          onclick={() => settings.setPageSize(k)}
+          data-testid={`pagesize-${k}`}
+        >
+          {k === 'letter' ? 'Letter' : 'A4'}
+        </button>
+      {/each}
+    </div>
+  </div>
+
+  <div class="group card" data-testid="storage">
+    <h2>{t('settings.storage')}</h2>
+    {#if usage}
+      <p data-testid="storage-used">
+        {t('settings.storage.used', { used: formatBytes(usage.usage), quota: formatBytes(usage.quota) })}
+      </p>
+      <progress max={usage.quota} value={usage.usage} aria-label={t('settings.storage')}></progress>
+    {:else if usageLoaded}
+      <p class="hint" data-testid="storage-unknown">{t('settings.storage.unknown')}</p>
+    {/if}
+    <p class="hint" data-testid="storage-persisted">
+      {persisted ? t('settings.storage.persisted') : t('settings.storage.notPersisted')}
+    </p>
+    {#if denied}<p class="hint" role="status" data-testid="storage-denied">
+        {t('settings.storage.denied')}
+      </p>{/if}
+    {#if !persisted}
+      <button class="btn" onclick={persist} data-testid="storage-persist">
+        {t('settings.storage.persist')}
+      </button>
+    {/if}
   </div>
 
   <div class="group card">
@@ -111,6 +167,11 @@
     border: 2px solid var(--line);
     background: var(--bg);
     font-weight: 600;
+  }
+  progress {
+    width: 100%;
+    height: 12px;
+    accent-color: var(--gold);
   }
   .seg button.sel {
     border-color: var(--gold);
