@@ -2,6 +2,8 @@ import type { Peaks } from './peaks';
 import type { BpmEstimate } from './bpm';
 import type { WorkerReply, WorkerRequest } from './audio.worker';
 
+type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
+
 /** Decodes audio (async, the browser does it off the main thread) and runs the maths in a Web Worker. */
 export class AudioAnalyzer {
   private worker?: Worker;
@@ -26,7 +28,10 @@ export class AudioAnalyzer {
     return w;
   }
 
-  private call(msg: Omit<WorkerRequest, 'id'>, transfer: Transferable[] = []): Promise<WorkerReply> {
+  private call(
+    msg: DistributiveOmit<WorkerRequest, 'id'>,
+    transfer: Transferable[] = [],
+  ): Promise<WorkerReply> {
     const id = ++this.seq;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });

@@ -260,6 +260,29 @@ export function setCounts(id: string, counts: number): ProjectCommand {
   };
 }
 
+/** Which measure of the music the first set sits on (the music's 'start' anchor). Undefined = measure 1. */
+export function setStartMeasure(id: string, measure: number | undefined): ProjectCommand {
+  let before: number | undefined;
+  const put = (s: DrillSet, v: number | undefined) => {
+    if (v === undefined) delete s.startMeasure;
+    else s.startMeasure = v;
+  };
+  return {
+    label: 'anchorSet',
+    setId: id,
+    apply(p) {
+      const s = p.sets.find((x) => x.id === id);
+      if (!s) return;
+      before = s.startMeasure;
+      put(s, measure);
+    },
+    revert(p) {
+      const s = p.sets.find((x) => x.id === id);
+      if (s) put(s, before);
+    },
+  };
+}
+
 export function setHold(id: string, hold: number): ProjectCommand {
   let before = 0;
   return {

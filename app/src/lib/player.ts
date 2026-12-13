@@ -1,70 +1,137 @@
 import { setAt } from './animation';
+import type { AudioEngine } from './audioEngine';
+import { clampRate } from './audioEngine';
 import type { EditorStore } from './editorState.svelte';
 import type { Metronome } from './metronome';
+import { MAX_BPM, MIN_BPM } from './tempo';
 
-export const MIN_TEMPO = 20;
-export const MAX_TEMPO = 300;
+export const MIN_TEMPO = MIN_BPM;
+export const MAX_TEMPO = MAX_BPM;
 export const SPEEDS = [0.25, 0.5, 0.75, 1, 1.5, 2];
+/** How far ahead (real seconds) clicks are handed to the audio clock. */
+export const CLICK_LOOKAHEAD = 0.12;
 
-/** Advances the store's clock in requestAnimationFrame while `store.playing` is true. */
+/**
+ * Advances the store's clock in requestAnimationFrame while `store.playing` is true.
+ * With music loaded the audio element is the master clock: the animation time is derived from the
+ * (smoothed, latency-compensated) audio time through the tempo map. Without music, or once the music
+ * has ended, the clock runs on the page's timer at the tempo map's pace.
+ */
 export class Player {
   private raf = 0;
   private last = 0;
+  private lastClick = 0;
+  private audioMode = false;
+  /** Audio time (seconds) handed to the output now; the reference for scheduling clicks. */
+  fedSec = 0;
 
   constructor(
     private store: EditorStore,
+    private engine: AudioEngine,
     private clicker?: Metronome,
   ) {}
 
-  /** Counts per second at the current tempo and speed. */
+  /** Speed in effect: music is limited to 0.5x..1.5x. */
   rate(): number {
-    const bpm = Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, this.store.project.settings.tempo || 120));
-    return (bpm / 60) * this.store.speed;
+    return this.audioMode ? clampRate(this.store.speed) : this.store.speed;
   }
 
   start() {
     if (this.raf) return;
+    const s = this.store;
     this.last = performance.now();
+    this.lastClick = Math.floor(s.time + 1e-9);
+    this.audioMode = this.engine.hasAudio;
+    if (this.audioMode) {
+      this.engine.smoother.reset();
+      void this.engine.start(s.tempo.countToSec(s.time), this.rate());
+    }
     this.raf = requestAnimationFrame(this.frame);
   }
 
   stop() {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
+    if (this.engine.hasAudio) this.engine.pause();
+    this.audioMode = false;
   }
 
   private frame = (now: number) => {
     this.raf = 0;
     const s = this.store;
     if (!s.playing) return;
+    const eng = this.engine;
+    const tempo = s.tempo;
+    const total = s.total;
+    const from = s.time;
     // a long gap (tab was hidden) must not teleport the show
     const dt = Math.min(0.25, Math.max(0, (now - this.last) / 1000));
     this.last = now;
-    const total = s.total;
-    const from = s.time;
-    let to = from + dt * this.rate();
+
+    if (this.audioMode && (eng.failed || eng.ended)) {
+      // music is over (or could not play): carry on with the page's clock from here
+      eng.pause();
+      this.audioMode = false;
+    }
+
+    let to: number;
     let wrapped = false;
+    const rate = this.rate();
+    if (this.audioMode) {
+      if (!eng.running) {
+        // waiting for the browser to start the audio: hold still
+        this.raf = requestAnimationFrame(this.frame);
+        return;
+      }
+      eng.setRate(rate);
+      this.fedSec = eng.smoother.update(eng.rawTime(), now, rate);
+      to = Math.max(from, tempo.secToCount(this.fedSec - eng.latency()));
+    } else {
+      this.fedSec = tempo.countToSec(from) + dt * rate;
+      to = tempo.secToCount(this.fedSec);
+    }
+
     if (to >= total) {
+      this.scheduleClicks(total, rate);
       if (s.loop && total > 0) {
-        to -= total;
         wrapped = true;
+        to = this.audioMode ? 0 : to - total;
+        this.lastClick = 0;
+        if (this.audioMode) {
+          void eng.start(tempo.countToSec(0), rate);
+        }
       } else {
         to = total;
       }
+    } else {
+      this.scheduleClicks(to, rate);
     }
-    this.click(from, wrapped ? total : to);
-    if (wrapped) this.click(0, to);
     s.seek(to);
     if (to >= total && !wrapped) s.playing = false;
     else this.raf = requestAnimationFrame(this.frame);
   };
 
-  /** Tick for every whole count passed in (from, to]; accent on count 1 of a set's move. */
-  private click(from: number, to: number) {
-    if (!this.clicker || !this.store.metronome) return;
-    for (let n = Math.floor(from + 1e-9) + 1; n <= Math.floor(to + 1e-9); n++) {
-      const a = setAt(this.store.tl, n);
-      this.clicker.tick(a.hold === 0 && Math.abs(a.countInSet - 1) < 1e-6);
+  /**
+   * Hand the clicks of every whole count up to `lookahead` seconds ahead of `to` to the audio clock.
+   * Accent on count 1 of a set's move.
+   */
+  private scheduleClicks(to: number, rate: number) {
+    const s = this.store;
+    const tempo = s.tempo;
+    const upTo = Math.min(s.total, Math.max(to, tempo.secToCount(this.fedSec + CLICK_LOOKAHEAD * rate)));
+    const last = Math.floor(upTo + 1e-9);
+    if (!this.clicker || !s.metronome) {
+      this.lastClick = Math.max(this.lastClick, last);
+      return;
     }
+    const ctx = this.engine.ctx;
+    // without music the visuals are not delayed by the output, so the click is sent that much earlier
+    const early = this.audioMode ? 0 : this.engine.latency();
+    for (let n = this.lastClick + 1; n <= last; n++) {
+      const a = setAt(s.tl, n);
+      const when = ctx ? ctx.currentTime + (tempo.countToSec(n) - this.fedSec) / rate - early : 0;
+      this.clicker.tickAt(when, a.hold === 0 && Math.abs(a.countInSet - 1) < 1e-6);
+    }
+    this.lastClick = Math.max(this.lastClick, last);
   }
 }

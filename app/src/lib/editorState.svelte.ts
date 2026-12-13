@@ -13,6 +13,7 @@ import {
   reorderSet,
   setCounts,
   setHold,
+  setStartMeasure,
   setPaths,
   updateSection,
   type PathChange,
@@ -33,16 +34,30 @@ import {
 } from './animation';
 import {
   DEFAULT_COUNTS,
+  defaultMusic,
   newId,
   newSet,
   venueSize,
+  type AudioInfo,
   type DrillSet,
+  type Music,
   type Performer,
   type Project,
   type Section,
 } from './model';
 import { nextLabelNumber, placeBlock } from './placement';
 import { presetById } from './presets';
+import {
+  compileTempo,
+  countsToAnchor,
+  formatMeasure,
+  removeSegment,
+  sanitizeSegments,
+  setMeasures,
+  upsertSegment,
+  type Tempo,
+} from './tempo';
+import type { Peaks } from './peaks';
 import { saveProject } from './storage';
 import { clearDirtySnapshot, writeDirtySnapshot } from './recovery';
 import { defaultRegion } from './viewport';
@@ -70,6 +85,12 @@ export class EditorStore {
   loop = $state(false);
   trails = $state(false);
   metronome = $state(false);
+  musicVolume = $state(1);
+  clickVolume = $state(0.8);
+  /** Waveform peaks of the loaded audio (null while decoding, undefined when there is no audio). */
+  peaks = $state.raw<Peaks | null | undefined>(undefined);
+  /** Audio file is decoded / loaded into the player. */
+  audioReady = $state(false);
   save = $state<SaveState>('saved');
   canUndo = $state(false);
   canRedo = $state(false);
@@ -90,6 +111,17 @@ export class EditorStore {
     void this.rev;
     return buildTimeline(this.project.sets);
   });
+  /** The project's music (always present after migration). */
+  get music(): Music {
+    return (this.project.music ??= defaultMusic());
+  }
+  /** Tempo map compiled for the current project: counts <-> beats <-> measures <-> seconds. */
+  tempo: Tempo = $derived.by(() => {
+    void this.rev;
+    return compileTempo(this.music, this.project.sets[0]?.startMeasure ?? 1);
+  });
+  /** Start measure label of every set ("1", "5", "7.3"). */
+  setMeasureLabels = $derived.by(() => setMeasures(this.tl, this.tempo).map((p) => formatMeasure(p)));
   /** Every performer stands exactly on a set (arrived or holding). */
   atSet = $derived(setAt(this.tl, this.time).onSet);
   /** Editing is allowed only when stopped exactly on a set. */
@@ -157,6 +189,85 @@ export class EditorStore {
     this.rev++;
     if (this.atSet) this.time = this.tl.arrive[this._cur] ?? this.time;
     this.markDirty();
+  }
+
+  // ---- music ---------------------------------------------------------------------------
+  /** Non-undoable change of the music block (tempo map, offset, audio). Keeps the clock where it is. */
+  updateMusic(fn: (m: Music) => void) {
+    fn(this.music);
+    this.music.segments = sanitizeSegments(this.music.segments);
+    // settings.tempo mirrors the first segment (older code and tests read it)
+    this.project.settings.tempo = this.music.segments[0].bpm;
+    this.rev++;
+    if (this.atSet) this.time = this.tl.arrive[this._cur] ?? this.time;
+    this.markDirty();
+  }
+  /** Tempo (beats per minute) of the segment in force at the playhead, or of the one at `measure`. */
+  setBpm(bpm: number, measure?: number) {
+    const m = measure ?? this.currentMeasure();
+    const k = this.tempo.segmentAtMeasure(m);
+    const seg = this.tempo.segments[k];
+    this.updateMusic((mu) => {
+      mu.segments = upsertSegment(mu.segments, { ...seg, bpm });
+    });
+  }
+  /** Seconds in the audio of measure 1's downbeat. */
+  setOffset(sec: number) {
+    const v = Math.max(0, Math.round(sec * 1000) / 1000);
+    if (Number.isFinite(v)) this.updateMusic((mu) => void (mu.offset = v));
+  }
+  nudgeOffset(ms: number) {
+    this.setOffset(this.music.offset + ms / 1000);
+  }
+  setCountUnit(u: 1 | 0.5) {
+    this.updateMusic((mu) => void (mu.countUnit = u));
+  }
+  /** Tempo and / or meter change at a whole measure (replaces a change already there). */
+  setChange(measure: number, change: { bpm?: number; beatsPerMeasure?: number; beatUnit?: number }) {
+    const m = Math.max(1, Math.round(measure));
+    const cur = this.tempo.segments[this.tempo.segmentAtMeasure(m)];
+    this.updateMusic((mu) => {
+      mu.segments = upsertSegment(mu.segments, {
+        ...cur,
+        ...change,
+        startMeasure: m,
+      });
+    });
+  }
+  removeChange(measure: number) {
+    this.updateMusic((mu) => void (mu.segments = removeSegment(mu.segments, measure)));
+  }
+  setAudio(audioId: string | undefined, audio: AudioInfo | undefined) {
+    this.updateMusic((mu) => {
+      if (audioId) {
+        mu.audioId = audioId;
+        mu.audio = audio;
+      } else {
+        delete mu.audioId;
+        delete mu.audio;
+      }
+    });
+  }
+  /** Measure (whole) the playhead is in. */
+  currentMeasure(): number {
+    return Math.max(1, this.tempo.positionAtCount(this.time).measure);
+  }
+  /**
+   * Put set `i` on the downbeat of `measure`: the first set moves the whole show along the music,
+   * a later set changes the counts of the walk into it. Returns false when that is impossible.
+   */
+  anchorSet(i: number, measure: number): boolean {
+    const m = Math.max(1, Math.round(measure));
+    const set = this.project.sets[i];
+    if (!set || !this.editable) return false;
+    if (i === 0) {
+      this.exec(setStartMeasure(set.id, m === 1 ? undefined : m));
+      return true;
+    }
+    const counts = countsToAnchor(this.tl, this.tempo, i, m);
+    if (counts === undefined || counts > 999) return false;
+    if (counts !== set.counts) this.exec(setCounts(set.id, counts));
+    return true;
   }
 
   // ---- autosave -------------------------------------------------------------------------

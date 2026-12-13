@@ -8,6 +8,7 @@
   import SetsStrip from '../editor/SetsStrip.svelte';
   import Transport from '../editor/Transport.svelte';
   import PathSheet from '../editor/PathSheet.svelte';
+  import MusicSheet from '../editor/MusicSheet.svelte';
   import { loadProject } from '../lib/recovery';
   import { venueSize } from '../lib/model';
   import { t, settings } from '../lib/settings.svelte';
@@ -29,6 +30,8 @@
   import { positionAt, setAt, TrailCache, trailSamples } from '../lib/animation';
   import { Player } from '../lib/player';
   import { Metronome } from '../lib/metronome';
+  import { AudioEngine } from '../lib/audioEngine';
+  import { MusicController } from '../lib/musicController.svelte';
   import type { Project } from '../lib/model';
   import { EditorStore } from '../lib/editorState.svelte';
   import { Interaction, type Tool } from '../lib/interaction';
@@ -38,7 +41,7 @@
 
   let { id }: { id: string } = $props();
 
-  type Sheet = 'performers' | 'transform' | 'shapes' | 'path' | 'view' | null;
+  type Sheet = 'performers' | 'transform' | 'shapes' | 'path' | 'view' | 'music' | null;
 
   let store = $state<EditorStore>();
   let canvas = $state<HTMLCanvasElement>();
@@ -56,7 +59,12 @@
   let preSheetView: View | null = null;
   let autoView: View | null = null;
   let lastFocus = 0;
-  const metronome = new Metronome();
+  const engine = new AudioEngine();
+  const metronome = new Metronome(engine);
+  let ctl = $state<MusicController>();
+  /** Room for the waveform strip under the canvas (a short landscape phone uses the music sheet instead). */
+  const wideQuery = matchMedia('(min-width: 900px) and (min-height: 521px)');
+  let wide = $state(wideQuery.matches);
   let player: Player | undefined;
   /** Plain (non-proxy) copy of the project, refreshed when `rev` changes: cheap to read every frame. */
   let plain: Project | undefined;
@@ -191,6 +199,27 @@
         return r;
       },
       clicks: () => ({ ticks: metronome.ticks, accents: metronome.accents }),
+      /** Audio engine state, sampled atomically with the animation clock (A/V sync tests). */
+      audio: () => {
+        const s = store!;
+        return {
+          loaded: engine.hasAudio,
+          ready: s.audioReady,
+          duration: engine.duration,
+          currentTime: engine.rawTime(),
+          running: engine.running,
+          paused: engine.el.paused,
+          failed: engine.failed,
+          rate: engine.el.playbackRate,
+          preservesPitch: engine.el.preservesPitch,
+          ctxState: engine.ctx?.state ?? 'none',
+          latency: engine.latency(),
+          wall: performance.now(),
+          animSec: s.tempo.countToSec(s.time),
+          time: s.time,
+          peaks: s.peaks ? { levels: s.peaks.levels.length, duration: s.peaks.duration } : s.peaks,
+        };
+      },
       panBy(dx: number, dy: number) {
         view = { ...view, ox: view.ox + dx, oy: view.oy + dy };
         schedule();
@@ -216,6 +245,11 @@
           anim: setAt(s.tl, s.time),
           animPositions: positionAt($state.snapshot(s.project) as Project, s.time),
           settings: $state.snapshot(s.project.settings),
+          music: $state.snapshot(s.music),
+          measureLabels: [...s.setMeasureLabels],
+          arrive: [...s.tl.arrive],
+          musicVolume: s.musicVolume,
+          clickVolume: s.clickVolume,
         };
       },
     };
@@ -241,6 +275,8 @@
     });
     ro.observe(box);
     exposeHook();
+    const onWide = () => (wide = wideQuery.matches);
+    wideQuery.addEventListener('change', onWide);
 
     const onKey = (e: KeyboardEvent) => {
       const tgt = e.target as HTMLElement;
@@ -318,9 +354,11 @@
       removeEventListener('pagehide', onHide);
       document.removeEventListener('visibilitychange', onVis);
       ro.disconnect();
+      wideQuery.removeEventListener('change', onWide);
       offInter?.();
       player?.stop();
-      metronome.close();
+      ctl?.dispose();
+      engine.close();
       cancelAnimationFrame(raf);
       void store?.flush();
       delete (window as unknown as { __compas?: unknown }).__compas;
@@ -364,20 +402,38 @@
 
   function togglePlay() {
     if (!store) return;
-    if (!store.playing && store.metronome) metronome.prime();
+    if (!store.playing && (store.metronome || engine.hasAudio)) metronome.prime();
     store.togglePlay();
   }
   // the clock runs in requestAnimationFrame while playing
   $effect(() => {
     if (!store) return;
     const playing = store.playing;
-    player ??= new Player(store, metronome);
+    player ??= new Player(store, engine, metronome);
     if (playing) player.start();
     else player.stop();
   });
   // no editing sheets while playing or between sets
   $effect(() => {
-    if (store && !store.editable && sheet && sheet !== 'view') sheet = null;
+    if (store && !store.editable && sheet && sheet !== 'view' && sheet !== 'music') sheet = null;
+  });
+
+  // load the project's saved audio once
+  $effect(() => {
+    if (!store || ctl) return;
+    ctl = new MusicController(store, engine);
+    void ctl.init();
+  });
+  $effect(() => {
+    if (store) engine.setMusicVolume(store.musicVolume);
+  });
+  $effect(() => {
+    if (store) engine.setClickVolume(store.clickVolume);
+  });
+  // paused: keep the audio's playhead on the animation's
+  $effect(() => {
+    if (!store || !store.audioReady || store.playing) return;
+    engine.seek(store.tempo.countToSec(store.time));
   });
 
   // redraw when anything visible changes
@@ -591,6 +647,8 @@
           <PathSheet {store} />
         {:else if sheet === 'view'}
           <ViewSheet {store} onfit={fit} />
+        {:else if sheet === 'music' && ctl}
+          <MusicSheet {store} {ctl} {engine} {wide} />
         {/if}
       </aside>
     {/if}
@@ -665,6 +723,16 @@
     </button>
     <button
       class="tbtn"
+      class:sel={sheet === 'music'}
+      onclick={() => toggleSheet('music')}
+      title={t('tool.music')}
+      aria-label={t('tool.music')}
+      data-testid="open-music"
+    >
+      ♪<small>{t('tool.music')}</small>
+    </button>
+    <button
+      class="tbtn"
       class:sel={sheet === 'view'}
       onclick={() => toggleSheet('view')}
       title={t('tool.view')}
@@ -676,7 +744,7 @@
   </div>
 
   <div class="timearea">
-    {#if store}<Transport {store} ontoggle={togglePlay} onclickprime={() => metronome.prime()} />{/if}
+    {#if store}<Transport {store} {wide} ontoggle={togglePlay} onclickprime={() => metronome.prime()} />{/if}
   </div>
 
   <div class="setsarea">
@@ -852,7 +920,7 @@
     }
   }
   /* phone in landscape: a compact two-column rail, icons only (names are in the tooltips) */
-  @media (min-width: 900px) and (max-height: 560px) {
+  @media (min-width: 900px) and (max-height: 520px) {
     .editor {
       grid-template-columns: 104px minmax(0, 1fr) 230px;
     }

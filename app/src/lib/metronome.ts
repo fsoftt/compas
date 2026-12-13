@@ -1,43 +1,40 @@
-/** Short Web Audio tick for the count click. Created lazily from a user gesture (autoplay rules). */
+import type { AudioEngine } from './audioEngine';
+
+/** Short Web Audio tick for the count click. Scheduled on the audio clock, ahead of time. */
 export class Metronome {
-  private ctx: AudioContext | undefined;
-  /** Test hook: ticks played so far, and how many were accented. */
+  /** Test hook: ticks scheduled so far, and how many were accented. */
   ticks = 0;
   accents = 0;
 
+  constructor(private engine: AudioEngine) {}
+
   /** Call from a click handler so the browser lets the audio context run. */
   prime() {
-    try {
-      this.ctx ??= new (
-        globalThis.AudioContext ??
-        (globalThis as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
-      )();
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
-    } catch {
-      /* no audio available */
-    }
+    void this.engine.prime();
   }
 
-  tick(accent: boolean) {
+  /** Schedule a tick at audio-context time `when` (seconds; past times play now). */
+  tickAt(when: number, accent: boolean) {
     this.ticks++;
     if (accent) this.accents++;
-    const ctx = this.ctx;
-    if (!ctx || ctx.state !== 'running') return;
-    const now = ctx.currentTime;
+    const ctx = this.engine.ctx;
+    const bus = this.engine.clickBus;
+    if (!ctx || !bus || ctx.state !== 'running') return;
+    const t = Math.max(ctx.currentTime, when);
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.value = accent ? 1568 : 1046;
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(accent ? 0.5 : 0.3, now + 0.003);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.07);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(accent ? 0.5 : 0.3, t + 0.003);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+    osc.connect(gain).connect(bus);
+    osc.start(t);
+    osc.stop(t + 0.07);
   }
 
-  close() {
-    void this.ctx?.close();
-    this.ctx = undefined;
+  /** Tick right now. */
+  tick(accent: boolean) {
+    this.tickAt(this.engine.ctx?.currentTime ?? 0, accent);
   }
 }
