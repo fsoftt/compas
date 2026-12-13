@@ -19,6 +19,8 @@ export default defineConfig({
       includeAssets: ['favicon.svg', 'icons/*.png'],
       manifest: {
         name: 'Compas',
+        lang: 'es',
+        dir: 'ltr',
         short_name: 'Compas',
         description: 'Marching band drill editor',
         start_url: '/compas/app/',
