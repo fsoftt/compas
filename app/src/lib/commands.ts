@@ -198,7 +198,7 @@ export function updateSection(id: string, patch: Partial<Omit<Section, 'id'>>): 
 }
 
 export function insertSet(set: DrillSet, index: number): ProjectCommand {
-  return {
+  return withRefit({
     label: 'addSet',
     apply: (p) => void p.sets.splice(index, 0, structuredCloneSet(set)),
     revert: (p) =>
@@ -206,12 +206,12 @@ export function insertSet(set: DrillSet, index: number): ProjectCommand {
         p.sets.findIndex((s) => s.id === set.id),
         1,
       ),
-  };
+  });
 }
 
 export function deleteSet(index: number): ProjectCommand {
   let removed: DrillSet | undefined;
-  return {
+  return withRefit({
     label: 'deleteSet',
     apply(p) {
       if (p.sets.length <= 1) return;
@@ -221,7 +221,7 @@ export function deleteSet(index: number): ProjectCommand {
     revert(p) {
       if (removed) p.sets.splice(index, 0, structuredCloneSet(removed));
     },
-  };
+  });
 }
 
 export function renameSet(id: string, name: string): ProjectCommand {
@@ -317,7 +317,54 @@ export function reorderSet(from: number, to: number, setId?: string): ProjectCom
     const [s] = p.sets.splice(a, 1);
     p.sets.splice(b, 0, s);
   };
-  return { label: 'reorderSet', setId, apply: (p) => swap(p, from, to), revert: (p) => swap(p, to, from) };
+  return withRefit({
+    label: 'reorderSet',
+    setId,
+    apply: (p) => swap(p, from, to),
+    revert: (p) => swap(p, to, from),
+  });
+}
+
+/**
+ * A curve is stored as a control point in world space, shaped by the path's two ends. When a set is
+ * deleted, inserted or moved, the set before a set changes, so the origin of its curves changes too.
+ * Curves are re-fitted: the control point keeps its place relative to the new segment (along it and
+ * across it, in segment lengths), so the bow survives. A curve that has no old or new origin to
+ * measure against (the set became or was the first) is reset to straight. Undo restores the paths.
+ */
+function withRefit(inner: ProjectCommand): ProjectCommand {
+  let log: { setId: string; id: string; before: PathState }[] = [];
+  return {
+    ...inner,
+    apply(p) {
+      const origin = new Map<string, DrillSet | undefined>(
+        p.sets.map((s, i) => [s.id, p.sets[i - 1] ? structuredCloneSet(p.sets[i - 1]) : undefined]),
+      );
+      inner.apply(p);
+      log = [];
+      p.sets.forEach((s, i) => {
+        const np = p.sets[i - 1];
+        const op = origin.get(s.id);
+        if (!origin.has(s.id) || np?.id === op?.id) return; // new set, or same origin
+        for (const [id, pos] of Object.entries(s.positions)) {
+          if (pos.path !== 'curve' && !pos.ctrl) continue;
+          log.push({ setId: s.id, id, before: { path: pos.path, ctrl: pos.ctrl && { ...pos.ctrl } } });
+          const a0 = op?.positions[id];
+          const a1 = np?.positions[id];
+          if (pos.ctrl && a0 && a1) pos.ctrl = followCtrl(pos.ctrl, a0, pos, a1, pos);
+          else {
+            delete pos.path;
+            delete pos.ctrl;
+          }
+        }
+      });
+    },
+    revert(p) {
+      inner.revert(p);
+      for (const r of log) applyPath(p.sets.find((s) => s.id === r.setId)?.positions[r.id], r.before);
+      log = [];
+    },
+  };
 }
 
 function structuredCloneSet(s: DrillSet): DrillSet {
