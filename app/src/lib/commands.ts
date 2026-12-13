@@ -1,0 +1,230 @@
+import type { Pt } from './geometry';
+import type { Command } from './history';
+import type { DrillSet, Performer, Project, Section } from './model';
+
+export type ProjectCommand = Command<Project>;
+
+export interface Move {
+  id: string;
+  from: Pt;
+  to: Pt;
+}
+
+function setPos(p: Project, setId: string, id: string, pt: Pt) {
+  const set = p.sets.find((s) => s.id === setId);
+  if (!set) return;
+  const cur = set.positions[id];
+  if (cur) {
+    cur.x = pt.x;
+    cur.y = pt.y;
+  } else set.positions[id] = { x: pt.x, y: pt.y };
+}
+
+const moveLists = new WeakMap<object, Move[]>();
+
+/** Move performers within one set. Pass mergeKey to coalesce rapid repeats (nudges). */
+export function movePerformers(
+  setId: string,
+  moves: Move[],
+  label = 'move',
+  mergeKey?: string,
+): ProjectCommand {
+  const all = moves.map((m) => ({ ...m }));
+  const cmd: ProjectCommand = {
+    label,
+    mergeKey,
+    apply: (p) => all.forEach((m) => setPos(p, setId, m.id, m.to)),
+    revert: (p) => all.forEach((m) => setPos(p, setId, m.id, m.from)),
+    merge(next) {
+      for (const n of moveLists.get(next) ?? []) {
+        const mine = all.find((m) => m.id === n.id);
+        if (mine) mine.to = n.to;
+        else all.push({ ...n });
+      }
+    },
+  };
+  moveLists.set(cmd, all);
+  return cmd;
+}
+
+/** Add performers (with new sections if needed), placed at the same spot in every set. */
+export function addPerformers(
+  performers: Performer[],
+  points: Pt[],
+  sections: Section[] = [],
+): ProjectCommand {
+  let addedSections: Section[] = [];
+  return {
+    label: 'addPerformers',
+    apply(p) {
+      addedSections = sections.filter((s) => !p.sections.some((x) => x.id === s.id));
+      p.sections.push(...addedSections.map((s) => ({ ...s })));
+      p.performers.push(...performers.map((x) => ({ ...x })));
+      for (const set of p.sets) performers.forEach((pf, i) => (set.positions[pf.id] = { ...points[i] }));
+    },
+    revert(p) {
+      const ids = new Set(performers.map((x) => x.id));
+      p.performers = p.performers.filter((x) => !ids.has(x.id));
+      for (const set of p.sets) for (const id of ids) delete set.positions[id];
+      p.sections = p.sections.filter((s) => !addedSections.some((a) => a.id === s.id));
+    },
+  };
+}
+
+export function removePerformers(ids: string[]): ProjectCommand {
+  let removed: { pf: Performer; index: number }[] = [];
+  const saved = new Map<string, Record<string, { x: number; y: number; path?: 'straight' | 'curve' }>>();
+  return {
+    label: 'removePerformers',
+    apply(p) {
+      const idset = new Set(ids);
+      removed = [];
+      p.performers.forEach((pf, index) => idset.has(pf.id) && removed.push({ pf: { ...pf }, index }));
+      for (const set of p.sets) {
+        const m: Record<string, { x: number; y: number; path?: 'straight' | 'curve' }> = {};
+        for (const id of ids) if (set.positions[id]) m[id] = { ...set.positions[id] };
+        saved.set(set.id, m);
+        for (const id of ids) delete set.positions[id];
+      }
+      p.performers = p.performers.filter((pf) => !idset.has(pf.id));
+    },
+    revert(p) {
+      for (const r of removed) p.performers.splice(r.index, 0, { ...r.pf });
+      for (const set of p.sets) {
+        const m = saved.get(set.id);
+        if (m) for (const [id, pos] of Object.entries(m)) set.positions[id] = { ...pos };
+      }
+    },
+  };
+}
+
+export function editPerformer(id: string, patch: Partial<Omit<Performer, 'id'>>): ProjectCommand {
+  let before: Partial<Performer> = {};
+  return {
+    label: 'editPerformer',
+    apply(p) {
+      const pf = p.performers.find((x) => x.id === id);
+      if (!pf) return;
+      before = {};
+      for (const k of Object.keys(patch) as (keyof Performer)[]) {
+        (before as Record<string, unknown>)[k] = pf[k];
+      }
+      Object.assign(pf, patch);
+    },
+    revert(p) {
+      const pf = p.performers.find((x) => x.id === id);
+      if (pf) Object.assign(pf, before);
+    },
+  };
+}
+
+/** Change a section's name/prefix/color. Performers are recolored; labels follow a prefix change. */
+export function updateSection(id: string, patch: Partial<Omit<Section, 'id'>>): ProjectCommand {
+  let beforeSec: Section | undefined;
+  let beforePf: Performer[] = [];
+  return {
+    label: 'updateSection',
+    apply(p) {
+      const sec = p.sections.find((s) => s.id === id);
+      if (!sec) return;
+      beforeSec = { ...sec };
+      beforePf = p.performers.filter((x) => x.section === id).map((x) => ({ ...x }));
+      const oldPrefix = sec.prefix;
+      Object.assign(sec, patch);
+      for (const pf of p.performers) {
+        if (pf.section !== id) continue;
+        if (patch.color) pf.color = patch.color;
+        if (patch.prefix !== undefined && patch.prefix !== oldPrefix && pf.label.startsWith(oldPrefix)) {
+          const rest = pf.label.slice(oldPrefix.length);
+          if (/^\d+$/.test(rest)) pf.label = patch.prefix + rest;
+        }
+      }
+    },
+    revert(p) {
+      const sec = p.sections.find((s) => s.id === id);
+      if (sec && beforeSec) Object.assign(sec, beforeSec);
+      for (const b of beforePf) {
+        const pf = p.performers.find((x) => x.id === b.id);
+        if (pf) Object.assign(pf, b);
+      }
+    },
+  };
+}
+
+export function insertSet(set: DrillSet, index: number): ProjectCommand {
+  return {
+    label: 'addSet',
+    apply: (p) => void p.sets.splice(index, 0, structuredCloneSet(set)),
+    revert: (p) =>
+      void p.sets.splice(
+        p.sets.findIndex((s) => s.id === set.id),
+        1,
+      ),
+  };
+}
+
+export function deleteSet(index: number): ProjectCommand {
+  let removed: DrillSet | undefined;
+  return {
+    label: 'deleteSet',
+    apply(p) {
+      if (p.sets.length <= 1) return;
+      removed = structuredCloneSet(p.sets[index]);
+      p.sets.splice(index, 1);
+    },
+    revert(p) {
+      if (removed) p.sets.splice(index, 0, structuredCloneSet(removed));
+    },
+  };
+}
+
+export function renameSet(id: string, name: string): ProjectCommand {
+  let before = '';
+  return {
+    label: 'renameSet',
+    apply(p) {
+      const s = p.sets.find((x) => x.id === id);
+      if (!s) return;
+      before = s.name;
+      s.name = name;
+    },
+    revert(p) {
+      const s = p.sets.find((x) => x.id === id);
+      if (s) s.name = before;
+    },
+  };
+}
+
+export function setCounts(id: string, counts: number): ProjectCommand {
+  let before = 0;
+  return {
+    label: 'setCounts',
+    apply(p) {
+      const s = p.sets.find((x) => x.id === id);
+      if (!s) return;
+      before = s.counts;
+      s.counts = counts;
+    },
+    revert(p) {
+      const s = p.sets.find((x) => x.id === id);
+      if (s) s.counts = before;
+    },
+  };
+}
+
+export function reorderSet(from: number, to: number): ProjectCommand {
+  const swap = (p: Project, a: number, b: number) => {
+    if (a < 0 || b < 0 || a >= p.sets.length || b >= p.sets.length) return;
+    const [s] = p.sets.splice(a, 1);
+    p.sets.splice(b, 0, s);
+  };
+  return { label: 'reorderSet', apply: (p) => swap(p, from, to), revert: (p) => swap(p, to, from) };
+}
+
+function structuredCloneSet(s: DrillSet): DrillSet {
+  const positions: DrillSet['positions'] = {};
+  for (const [k, v] of Object.entries(s.positions)) positions[k] = { ...v };
+  return { ...s, positions };
+}
+
+export { structuredCloneSet as cloneSet };
