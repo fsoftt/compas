@@ -13,7 +13,22 @@ export type Readout =
       yDir: 'on' | 'front' | 'behind';
       ySteps: number;
     }
-  | { kind: 'center'; x: number; y: number; xm: number; ym: number };
+  | {
+      kind: 'center';
+      /** Stage / arena or street. */
+      venue: 'stage' | 'street';
+      /** Signed distance from the center, in steps and meters (x along the venue's width/length, y across). */
+      x: number;
+      y: number;
+      xm: number;
+      ym: number;
+      /** Direction words. Stage (audience view): x left/right, y back/front (y grows toward the audience).
+       *  Street (facing the parade direction, +x): x back/ahead, y left/right. */
+      xDir: Dir;
+      yDir: Dir;
+    };
+
+export type Dir = 'neg' | 'on' | 'pos';
 
 const EZ = 10 * STEPS_PER_YARD;
 /** Hash rows (NCAA, as drawn by the venue renderer). y grows toward the front sideline (audience). */
@@ -65,8 +80,12 @@ export function readout(venue: Venue, x: number, y: number): Readout {
   }
   const dx = x - w / 2;
   const dy = y - h / 2;
+  const dir = (v: number): Dir => (round(v) === 0 ? 'on' : v > 0 ? 'pos' : 'neg');
   return {
     kind: 'center',
+    venue: venue.type === 'street' ? 'street' : 'stage',
+    xDir: dir(dx),
+    yDir: dir(dy),
     x: round(dx),
     y: round(dy),
     xm: round(stepsToMeters(dx)),
@@ -95,5 +114,7 @@ export function formatReadout(r: Readout, t: T): [string, string] {
           });
     return [x, y];
   }
-  return [t('coord.cx', { steps: r.x, m: r.xm }), t('coord.cy', { steps: r.y, m: r.ym })];
+  const line = (axis: 'x' | 'y', dir: Dir, steps: number, m: number) =>
+    t(`coord.c.${r.venue}.${axis}.${dir}`, { steps: Math.abs(steps), m: Math.abs(m) });
+  return [line('x', r.xDir, r.x, r.xm), line('y', r.yDir, r.y, r.ym)];
 }
