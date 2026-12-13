@@ -7,14 +7,24 @@
   let confirming = $state(false);
   const sets = $derived(store.project.sets);
 
+  let chips = $state<HTMLDivElement>();
   $effect(() => {
     void store.curSet;
     confirming = false;
   });
+  // keep the current set visible in the strip (many sets overflow on a phone)
+  $effect(() => {
+    void store.curSet;
+    void sets.length;
+    chips?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({
+      inline: 'nearest',
+      block: 'nearest',
+    });
+  });
 </script>
 
 <div class="sets" data-testid="sets-strip">
-  <div class="chips" role="tablist" aria-label={t('sets.title')}>
+  <div class="chips" role="tablist" aria-label={t('sets.title')} bind:this={chips}>
     {#each sets as s, i (s.id)}
       <button
         class="chip"

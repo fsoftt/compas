@@ -525,6 +525,7 @@
     padding: 4px 6px;
     background: var(--surface);
     border-top: 1px solid var(--line);
+    overflow: auto;
   }
   .setsarea {
     grid-area: sets;

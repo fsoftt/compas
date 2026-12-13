@@ -343,3 +343,58 @@ test.describe('portrait phone', () => {
     }
   });
 });
+
+test.describe('regressions', () => {
+  test('Escape closes any sheet', async ({ page, isMobile }) => {
+    test.skip(!!isMobile, 'keyboard');
+    await openProject(page, 'field');
+    for (const sheet of ['performers', 'transform', 'shapes', 'view']) {
+      await page.getByTestId(`open-${sheet}`).click();
+      await expect(page.getByTestId('sheet')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('sheet')).toHaveCount(0);
+    }
+  });
+
+  test('the current set stays visible in the strip when there are many', async ({ page }) => {
+    await openProject(page, 'field');
+    await addPerformers(page, 3);
+    for (let i = 0; i < 11; i++) await page.getByTestId('set-add').click();
+    const visible = () =>
+      page.evaluate(() => {
+        const c = document.querySelector('[data-testid=set-chip][aria-selected=true]')!;
+        const r = c.getBoundingClientRect();
+        const p = c.parentElement!.getBoundingClientRect();
+        return (
+          r.left >= p.left - 2 && r.right <= p.right + 2 && r.top >= p.top - 2 && r.bottom <= p.bottom + 2
+        );
+      });
+    await expect.poll(visible).toBe(true);
+    await page.getByTestId('set-chip').first().click();
+    await expect.poll(visible).toBe(true);
+  });
+
+  test('field readout is in Spanish grammar and end zones read as the goal line', async ({ page }) => {
+    await openProject(page, 'field');
+    await addPerformers(page, 1);
+    const s = await state(page);
+    const id = s.performers[0].id;
+    await page.getByTestId('tool-select').click();
+    for (const [wx, wy, a, b] of [
+      [72, 53.333, 'Sobre la yarda 35, lado 1', '0.3 pasos detrás del hash frontal'],
+      [8, 30, '8 pasos fuera de la línea de gol, lado 1', '2 pasos detrás del hash trasero'],
+    ] as const) {
+      const cur = await state(page);
+      const from = await toPage(page, cur.positions[id]);
+      await page.mouse.click(from.x, from.y);
+      await drag(page, from, await toPage(page, { x: wx, y: wy }));
+      await expect(page.getByTestId('info')).toContainText(a);
+      await expect(page.getByTestId('info')).toContainText(b);
+    }
+  });
+
+  test('the editor has no bottom navigation (more room on a phone)', async ({ page }) => {
+    await openProject(page, 'street');
+    await expect(page.getByTestId('nav-home')).toHaveCount(0);
+  });
+});
