@@ -38,8 +38,11 @@
   function clampView() {
     if (!(pps > 0)) return;
     pps = Math.min(MAX_PPS, Math.max(minPps, pps));
+    t0 = clampT0(t0);
+  }
+  function clampT0(v: number) {
     const span = width / pps;
-    t0 = Math.min(Math.max(duration - span, 0) + span * 0.25, Math.max(-16 / pps, t0));
+    return Math.min(Math.max(duration - span, 0) + span * 0.25, Math.max(-16 / pps, v));
   }
   function fit() {
     pps = minPps;
@@ -193,8 +196,10 @@
     if (!store.playing || !pps || !width) return;
     const x = xOf(tempo.countToSec(store.time));
     if (x < width * 0.05 || x > width * 0.9) {
-      t0 = tempo.countToSec(store.time) - (width * 0.15) / pps;
-      clampView();
+      // near the start of the song the view cannot scroll further: assigning the same clamped value
+      // again would re-trigger this effect forever (effect_update_depth_exceeded)
+      const next = clampT0(tempo.countToSec(store.time) - (width * 0.15) / pps);
+      if (Math.abs(next - t0) > 1e-6) t0 = next;
     }
   });
 
