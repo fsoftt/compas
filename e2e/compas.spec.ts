@@ -98,6 +98,30 @@ test.describe('app', () => {
     await expect(menu).toBeFocused();
   });
 
+  test('create dialog validates venue dimensions', async ({ page }) => {
+    await page.getByTestId('new-project').click();
+    const submit = page.getByTestId('create-submit');
+    await expect(submit).toBeEnabled();
+    await page.getByTestId('width-input').fill('1');
+    await expect(page.getByTestId('width-error')).toBeVisible();
+    await expect(submit).toBeDisabled();
+    await page.getByTestId('width-input').fill('');
+    await expect(page.getByTestId('width-error')).toContainText('Obligatorio');
+    await page.getByTestId('width-input').fill('16');
+    await page.getByTestId('length-input').fill('99999');
+    await expect(page.getByTestId('length-error')).toBeVisible();
+    await expect(submit).toBeDisabled();
+    await page.getByTestId('length-input').fill('400');
+    await expect(page.getByTestId('length-error')).toHaveCount(0);
+    await expect(submit).toBeEnabled();
+    await page.getByTestId('venue-stage').click();
+    await page.getByTestId('depth-input').fill('2');
+    await expect(page.getByTestId('depth-error')).toBeVisible();
+    await expect(submit).toBeDisabled();
+    await page.getByTestId('venue-field').click();
+    await expect(submit).toBeEnabled();
+  });
+
   test('Escape closes the create dialog', async ({ page }) => {
     await page.getByTestId('new-project').click();
     await expect(page.getByTestId('name-input')).toBeFocused();

@@ -11,6 +11,7 @@
   import { t, settings } from '../lib/settings.svelte';
   import { go } from '../lib/router.svelte';
   import { focusTrap } from '../lib/focusTrap';
+  import { validateVenueDims, rangeOf, type DimField } from '../lib/validation';
 
   let projects = $state<Project[]>([]);
   let loaded = $state(false);
@@ -48,6 +49,22 @@
     if (tp === 'street') width = 16;
   }
 
+  let errors = $derived(validateVenueDims(vtype, { width, length, depth }));
+  let invalid = $derived(Object.keys(errors).length > 0);
+  const fieldFor = (k: 'width' | 'length' | 'depth'): DimField =>
+    k === 'length'
+      ? 'streetLength'
+      : vtype === 'street'
+        ? 'streetWidth'
+        : k === 'width'
+          ? 'stageWidth'
+          : 'stageDepth';
+  const errText = (k: 'width' | 'length' | 'depth') => {
+    const e = errors[k];
+    if (!e) return '';
+    return t(`create.err.${e}`, rangeOf(fieldFor(k)));
+  };
+
   let busy = false;
   function onKey(e: KeyboardEvent) {
     if (e.key !== 'Escape') return;
@@ -62,15 +79,15 @@
 
   async function create(e: Event) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || invalid) return;
     busy = true;
     const v = defaultVenue(vtype);
     if (v.type === 'street') {
-      v.width = Math.max(2, width);
-      v.length = Math.max(8, length);
+      v.width = width;
+      v.length = length;
     } else if (v.type === 'stage') {
-      v.width = Math.max(4, width);
-      v.depth = Math.max(4, depth);
+      v.width = width;
+      v.depth = depth;
     }
     const p = createProject(name.trim() || t(`venue.${vtype}`), v);
     try {
@@ -259,50 +276,59 @@
           {/each}
         </div>
       </div>
-      {#if vtype === 'street'}
+      {#if vtype === 'street' || vtype === 'stage'}
         <div class="row">
           <label class="field">
             <span>{t('create.width')}</span><input
               type="number"
-              min="2"
+              inputmode="numeric"
               bind:value={width}
+              aria-invalid={errors.width ? 'true' : undefined}
+              aria-describedby={errors.width ? 'err-width' : undefined}
               data-testid="width-input"
             />
+            {#if errors.width}<small class="err" id="err-width" role="alert" data-testid="width-error">
+                {errText('width')}
+              </small>{/if}
           </label>
-          <label class="field">
-            <span>{t('create.length')}</span><input
-              type="number"
-              min="8"
-              bind:value={length}
-              data-testid="length-input"
-            />
-          </label>
-        </div>
-      {:else if vtype === 'stage'}
-        <div class="row">
-          <label class="field">
-            <span>{t('create.width')}</span><input
-              type="number"
-              min="4"
-              bind:value={width}
-              data-testid="width-input"
-            />
-          </label>
-          <label class="field">
-            <span>{t('create.depth')}</span><input
-              type="number"
-              min="4"
-              bind:value={depth}
-              data-testid="depth-input"
-            />
-          </label>
+          {#if vtype === 'street'}
+            <label class="field">
+              <span>{t('create.length')}</span><input
+                type="number"
+                inputmode="numeric"
+                bind:value={length}
+                aria-invalid={errors.length ? 'true' : undefined}
+                aria-describedby={errors.length ? 'err-length' : undefined}
+                data-testid="length-input"
+              />
+              {#if errors.length}<small class="err" id="err-length" role="alert" data-testid="length-error">
+                  {errText('length')}
+                </small>{/if}
+            </label>
+          {:else}
+            <label class="field">
+              <span>{t('create.depth')}</span><input
+                type="number"
+                inputmode="numeric"
+                bind:value={depth}
+                aria-invalid={errors.depth ? 'true' : undefined}
+                aria-describedby={errors.depth ? 'err-depth' : undefined}
+                data-testid="depth-input"
+              />
+              {#if errors.depth}<small class="err" id="err-depth" role="alert" data-testid="depth-error">
+                  {errText('depth')}
+                </small>{/if}
+            </label>
+          {/if}
         </div>
       {:else}
         <p class="muted">{t('venue.fieldDesc')}</p>
       {/if}
       <div class="actions">
         <button type="button" class="btn" onclick={() => (creating = false)}>{t('create.cancel')}</button>
-        <button type="submit" class="btn primary" data-testid="create-submit">{t('create.submit')}</button>
+        <button type="submit" class="btn primary" data-testid="create-submit" disabled={invalid}>
+          {t('create.submit')}
+        </button>
       </div>
     </form>
   </div>
@@ -493,6 +519,16 @@
     display: flex;
     justify-content: flex-end;
     gap: 10px;
+  }
+  .err {
+    color: var(--danger-text);
+  }
+  .field input[aria-invalid='true'] {
+    border-color: var(--danger-text);
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
   .muted {
     color: var(--muted);
