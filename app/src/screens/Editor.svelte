@@ -443,6 +443,14 @@
     schedule();
   }
 
+  // a sheet's content can grow after it opens (hints, legends): keep the selection above it
+  $effect(() => {
+    if (!sheetEl) return;
+    const ro = new ResizeObserver(() => revealForSheet());
+    ro.observe(sheetEl);
+    return () => ro.disconnect();
+  });
+
   const shapeKind = $derived(shape?.kind);
   // keep what the open sheet is about above the sheet; fit new performers; undo the shift on close
   $effect(() => {
@@ -520,6 +528,11 @@
           <div data-testid="readonly-note">
             {store.playing ? t('anim.playingHint') : t('anim.readonly')}
           </div>
+          {#if !store.playing}
+            <button class="btn back" onclick={() => store!.returnToSet()} data-testid="return-to-set">
+              {t('anim.return')}
+            </button>
+          {/if}
         {:else if coord}
           <div data-testid="coords">{coord[0]}</div>
           <div>{coord[1]}</div>
@@ -703,6 +716,17 @@
     color: var(--text);
     font-size: 0.85rem;
     pointer-events: none;
+    display: grid;
+    gap: 6px;
+  }
+  .info .back {
+    pointer-events: auto;
+    min-height: 44px;
+    justify-self: start;
+    padding: 0 14px;
+  }
+  .sheet :global(h2) {
+    padding-right: 44px;
   }
   .sheet {
     position: absolute;

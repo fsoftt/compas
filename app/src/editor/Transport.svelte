@@ -18,20 +18,18 @@
   const tl = $derived(store.tl);
   const total = $derived(tl.total);
   const at = $derived(setAt(tl, store.time));
-  const readout = $derived(
-    formatPosition(at, tl, store.project.sets[at.setIndex]?.name ?? '', t),
-  );
+  const readout = $derived(formatPosition(at, tl, store.project.sets[at.setIndex]?.name ?? '', t));
   const frac = (c: number) => (total > 0 ? c / total : 0);
   const pxPerCount = $derived(total > 0 ? railW / total : 0);
 
   /** Marker labels that have room: each one is shown only when the previous shown label is far enough left. */
   const labels = $derived.by(() => {
-    const out: { i: number; name: string; w: number }[] = [];
+    const out: { i: number; name: string; w: number; end: boolean }[] = [];
     let lastX = -Infinity;
     store.project.sets.forEach((s, i) => {
       const x = tl.arrive[i] * pxPerCount;
       if (x - lastX >= 34 || i === 0) {
-        out.push({ i, name: s.name, w: 0 });
+        out.push({ i, name: s.name, w: 0, end: false });
         lastX = x;
       }
     });
@@ -40,7 +38,11 @@
       const next = out[k + 1];
       const x = tl.arrive[l.i] * pxPerCount;
       const end = next ? tl.arrive[next.i] * pxPerCount : railW + 14;
-      l.w = Math.max(20, Math.min(120, end - x - 4));
+      // the last label would be cut off by the screen edge: right-align it to its marker instead
+      l.end = !next && railW - x < 48 && k > 0;
+      l.w = l.end
+        ? Math.max(20, Math.min(120, x - tl.arrive[out[k - 1].i] * pxPerCount - 4))
+        : Math.max(20, Math.min(120, end - x - 4));
     });
     return out;
   });
@@ -138,11 +140,6 @@
       ⏭
     </button>
     <div class="readout" data-testid="anim-readout" aria-live="off">{readout}</div>
-    {#if !store.editable && !store.playing}
-      <button class="btn back" onclick={() => store.returnToSet()} data-testid="return-to-set">
-        {t('anim.return')}
-      </button>
-    {/if}
     <button
       class="tr-btn opts-toggle"
       class:sel={optsOpen}
@@ -197,10 +194,13 @@
         <span
           class="mlabel"
           class:cur={l.i === store.curSet}
+          class:end={l.end}
           style:left="{frac(tl.arrive[l.i]) * 100}%"
           style:max-width="{l.w}px"
-          data-testid="set-label">{l.name}</span
+          data-testid="set-label"
         >
+          {l.name}
+        </span>
       {/each}
       <div class="thumb" style:left="{frac(store.time) * 100}%"></div>
     </div>

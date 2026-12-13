@@ -97,7 +97,9 @@ describe('setAt', () => {
     expect(formatPosition(setAt(tl, 0), tl, 'A', t)).toBe('A · start');
     expect(formatPosition(setAt(tl, 17), tl, 'B', t)).toBe('B · hold 1/2');
     expect(formatPosition(setAt(tl, 16), tl, 'B', t)).toBe('B · count 16/16');
-    expect(translate('es', 'anim.readout.count', { name: 'Set 3', n: 5, of: 16 })).toBe('Set 3 · conteo 5/16');
+    expect(translate('es', 'anim.readout.count', { name: 'Set 3', n: 5, of: 16 })).toBe(
+      'Set 3 · conteo 5/16',
+    );
   });
 });
 

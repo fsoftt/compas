@@ -372,6 +372,10 @@
   text-overflow: ellipsis;
   pointer-events: none;
 }
+.editor-root .rail .mlabel.end {
+  transform: translateX(-85%);
+  text-align: right;
+}
 .editor-root .rail .mlabel.cur {
   color: var(--gold-text);
   font-weight: 700;
@@ -419,9 +423,7 @@
     flex: 0 1 auto;
     font-size: 0.9rem;
     min-width: 12ch;
-  }
-  .editor-root .back {
-    margin-left: 4px;
+    padding-left: 10px;
   }
   .editor-root .tr-row {
     flex-wrap: wrap;
@@ -441,11 +443,24 @@
     padding: 4px 0 0;
     background: transparent;
   }
+  .editor-root .opts {
+    align-items: center;
+    gap: 6px 16px;
+  }
   .editor-root .opts .field {
-    width: 110px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .editor-root .opts .field input,
+  .editor-root .opts .field select {
+    width: 92px;
+  }
+  .editor-root .opts .easing .seg {
+    width: 200px;
   }
   .editor-root .opts .easing {
-    width: 300px;
+    width: auto;
   }
   .editor-root .scrub {
     height: 50px;

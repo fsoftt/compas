@@ -241,7 +241,13 @@ export function stepInfo(from: Pt, to: SetPosition, counts: number, maxStride = 
   const n = Math.max(1, counts);
   const stride = distance / n;
   const level: StepLevel =
-    distance < 1e-6 ? 'still' : stride <= STANDARD_STRIDE + 1e-9 ? 'ok' : stride <= maxStride + 1e-9 ? 'fast' : 'over';
+    distance < 1e-6
+      ? 'still'
+      : stride <= STANDARD_STRIDE + 1e-9
+        ? 'ok'
+        : stride <= maxStride + 1e-9
+          ? 'fast'
+          : 'over';
   return { distance, counts: n, stride, per5: stride > 1e-9 ? 8 / stride : null, level };
 }
 
@@ -275,6 +281,7 @@ export function formatStep(s: StepInfo, t: T): string {
 /** Readout "Set 3 · count 5/16" (or "Set 3 · hold 2/4", "Set 1 · start"). */
 export function formatPosition(a: SetAt, tl: Timeline, name: string, t: T): string {
   if (a.setIndex === 0 && a.hold === 0) return t('anim.readout.start', { name });
-  if (a.hold > 0) return t('anim.readout.hold', { name, n: Math.ceil(a.hold - EPS), of: tl.hold[a.setIndex] });
+  if (a.hold > 0)
+    return t('anim.readout.hold', { name, n: Math.ceil(a.hold - EPS), of: tl.hold[a.setIndex] });
   return t('anim.readout.count', { name, n: Math.ceil(a.countInSet - EPS), of: tl.counts[a.setIndex] });
 }

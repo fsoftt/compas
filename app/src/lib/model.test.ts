@@ -127,7 +127,13 @@ describe('migration v2 -> v3 (M2)', () => {
     expect(m.schemaVersion).toBe(3);
     expect(m.sets.map((s) => s.hold)).toEqual([0, 0]);
     expect(m.sets[1].positions.a).toEqual({ x: 9, y: 4, path: 'straight' });
-    expect(m.settings).toMatchObject({ tempo: 120, easing: 'none', snap: 'half', showPaths: false, custom: 7 });
+    expect(m.settings).toMatchObject({
+      tempo: 120,
+      easing: 'none',
+      snap: 'half',
+      showPaths: false,
+      custom: 7,
+    });
   });
   it('is idempotent and does not touch a v3 project', () => {
     const once = migrateProject(v2());
@@ -142,4 +148,3 @@ describe('migration v2 -> v3 (M2)', () => {
     expect(migrateProject(p)).toEqual(p);
   });
 });
-
