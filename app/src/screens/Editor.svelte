@@ -37,6 +37,7 @@
   import { Interaction, type Tool } from '../lib/interaction';
   import { shapeTargets, controlPoints, type ShapeState } from '../lib/shapeTool';
   import { formatReadout, readout } from '../lib/coords';
+  import { selectionHandles } from '../lib/hit';
   import { bounds, type Pt, type Rect } from '../lib/geometry';
 
   let { id }: { id: string } = $props();
@@ -71,7 +72,7 @@
   let plainRev = -1;
   let trailCache: TrailCache | undefined;
   let trailKey = '';
-  const frameStats = { frames: 0, totalMs: 0, maxMs: 0 };
+  const frameStats = { frames: 0, totalMs: 0, maxMs: 0, times: [] as number[] };
 
   function snapshot(): Project {
     if (!plain || plainRev !== store!.rev) {
@@ -156,6 +157,7 @@
     frameStats.frames++;
     frameStats.totalMs += ms;
     frameStats.maxMs = Math.max(frameStats.maxMs, ms);
+    if (frameStats.times.length < 2000) frameStats.times.push(ms);
   }
   const schedule = () => {
     if (!raf) raf = requestAnimationFrame(draw);
@@ -194,8 +196,16 @@
       ctrlHandles: () => $state.snapshot(store!.ctrlHandles()),
       /** Draw timing since the last call (ms) for the performance test. */
       perf: () => {
-        const r = { ...frameStats, avgMs: frameStats.frames ? frameStats.totalMs / frameStats.frames : 0 };
+        const sorted = [...frameStats.times].sort((a, b) => a - b);
+        const r = {
+          frames: frameStats.frames,
+          totalMs: frameStats.totalMs,
+          maxMs: frameStats.maxMs,
+          avgMs: frameStats.frames ? frameStats.totalMs / frameStats.frames : 0,
+          p95Ms: sorted.length ? sorted[Math.floor(sorted.length * 0.95)] : 0,
+        };
         frameStats.frames = frameStats.totalMs = frameStats.maxMs = 0;
+        frameStats.times = [];
         return r;
       },
       clicks: () => ({ ticks: metronome.ticks, accents: metronome.accents }),
@@ -226,6 +236,20 @@
         schedule();
       },
       shape: () => (shape ? $state.snapshot(shape) : null),
+      /** Rotate / scale handles of a multi-selection (page coordinates) and whether they are active. */
+      selectionHandles: () => {
+        const b = store!.selectionBounds();
+        if (!b || store!.selection.length < 2) return null;
+        const h = selectionHandles(b, view);
+        const r = canvas!.getBoundingClientRect();
+        const rot = worldToScreen(view, h.rotate.x, h.rotate.y);
+        const sc = worldToScreen(view, h.scale.x, h.scale.y);
+        return {
+          active: sheet !== 'path',
+          rotate: { x: r.left + rot.x, y: r.top + rot.y },
+          scale: { x: r.left + sc.x, y: r.top + sc.y },
+        };
+      },
       select: (ids: string[]) => store!.select(ids),
       state: () => {
         const s = store!;

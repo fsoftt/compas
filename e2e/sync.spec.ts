@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { state } from './helpers';
+import { addPerformers, openProject, state } from './helpers';
 import { audio, closeSheet, hideOpts, setup, showOpts } from './music';
 
 // Runs alone (see playwright.config.ts): a loaded machine starves the audio clock and says nothing about the app.
@@ -53,5 +53,47 @@ test.describe('music sync', () => {
     expect(s1.time).toBeGreaterThan(8); // counts advanced with the audio (2 counts per second)
     // paused: the audio sits where the animation is
     await expect.poll(async () => (await audio(page)).paused).toBe(true);
+  });
+
+  test('trails cost almost nothing at 4x CPU throttle (200 performers)', async ({ page }) => {
+    test.skip(test.info().project.name !== 'sync-desktop', 'CPU throttling is measured once, on desktop');
+    await openProject(page, 'field', 'trails perf');
+    await addPerformers(page, 100, 'trumpet');
+    await addPerformers(page, 100, 'tuba');
+    await page.getByTestId('fit').click();
+    await page.getByTestId('tool-select').click();
+    await page.getByTestId('set-add').click();
+    await page.getByTestId('open-transform').click();
+    await page.keyboard.press('Control+a');
+    await page.getByTestId('rot-plus').click();
+    await page.getByTestId('sheet-close').click();
+    await page.getByTestId('set-chip').first().click();
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    const perf = () =>
+      page.evaluate(() =>
+        (
+          window as unknown as { __compas: { perf(): { frames: number; p95Ms: number; avgMs: number } } }
+        ).__compas.perf(),
+      );
+    const run = async (trails: boolean) => {
+      await showOpts(page);
+      await page.getByTestId('trails').setChecked(trails);
+      await hideOpts(page);
+      await perf();
+      await page.getByTestId('play').click();
+      await page.waitForTimeout(2500);
+      const p = await perf();
+      await page.getByTestId('play').click();
+      await page.getByTestId('set-chip').first().click();
+      return p;
+    };
+    const off = await run(false);
+    const on = await run(true);
+    console.log(
+      `draw time at 4x throttle, 200 performers: p95 ${off.p95Ms.toFixed(2)} ms without trails, ${on.p95Ms.toFixed(2)} ms with (avg ${off.avgMs.toFixed(2)} / ${on.avgMs.toFixed(2)})`,
+    );
+    expect(on.frames).toBeGreaterThan(30);
+    expect(on.p95Ms).toBeLessThan(off.p95Ms * 1.5 + 2);
   });
 });

@@ -45,6 +45,9 @@ export class Player {
     this.lastClick = Math.floor(s.time + 1e-9);
     this.audioMode = this.engine.hasAudio;
     if (this.audioMode) {
+      // state left over from the last run must not make the first frames think the music is over
+      this.engine.ended = false;
+      this.engine.failed = false;
       this.engine.smoother.reset();
       void this.engine.start(s.tempo.countToSec(s.time), this.rate());
     }
