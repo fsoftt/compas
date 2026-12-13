@@ -2,7 +2,8 @@ import type { Pt } from './geometry';
 import type { Command } from './history';
 import type { DrillSet, Performer, Project, Section } from './model';
 
-export type ProjectCommand = Command<Project>;
+/** `setId`: the set a command changes, so undo/redo can jump there instead of changing something off-screen. */
+export type ProjectCommand = Command<Project> & { setId?: string };
 
 export interface Move {
   id: string;
@@ -43,6 +44,7 @@ export function movePerformers(
       }
     },
   };
+  cmd.setId = setId;
   moveLists.set(cmd, all);
   return cmd;
 }
@@ -182,6 +184,7 @@ export function renameSet(id: string, name: string): ProjectCommand {
   let before = '';
   return {
     label: 'renameSet',
+    setId: id,
     apply(p) {
       const s = p.sets.find((x) => x.id === id);
       if (!s) return;
@@ -199,6 +202,7 @@ export function setCounts(id: string, counts: number): ProjectCommand {
   let before = 0;
   return {
     label: 'setCounts',
+    setId: id,
     apply(p) {
       const s = p.sets.find((x) => x.id === id);
       if (!s) return;
@@ -212,13 +216,13 @@ export function setCounts(id: string, counts: number): ProjectCommand {
   };
 }
 
-export function reorderSet(from: number, to: number): ProjectCommand {
+export function reorderSet(from: number, to: number, setId?: string): ProjectCommand {
   const swap = (p: Project, a: number, b: number) => {
     if (a < 0 || b < 0 || a >= p.sets.length || b >= p.sets.length) return;
     const [s] = p.sets.splice(a, 1);
     p.sets.splice(b, 0, s);
   };
-  return { label: 'reorderSet', apply: (p) => swap(p, from, to), revert: (p) => swap(p, to, from) };
+  return { label: 'reorderSet', setId, apply: (p) => swap(p, from, to), revert: (p) => swap(p, to, from) };
 }
 
 function structuredCloneSet(s: DrillSet): DrillSet {

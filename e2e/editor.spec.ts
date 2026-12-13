@@ -407,6 +407,52 @@ test.describe('regressions', () => {
     }
   });
 
+  test('shift/ctrl-click toggles dots of a small selection even next to the handles', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!!isMobile, 'modifier keys');
+    await openProject(page, 'field');
+    await addPerformers(page, 6);
+    await page.getByTestId('tool-select').click();
+    const s = await state(page);
+    const [a, b] = [s.performers[1].id, s.performers[4].id];
+    await page.mouse.click(...(Object.values(await toPage(page, { x: 3, y: 3 })) as [number, number]));
+    const pa = await toPage(page, s.positions[a]);
+    const pb = await toPage(page, s.positions[b]);
+    await page.mouse.click(pa.x, pa.y);
+    await page.keyboard.down('Shift');
+    await page.mouse.click(pb.x, pb.y);
+    await page.keyboard.up('Shift');
+    expect((await state(page)).selection.sort()).toEqual([a, b].sort());
+    await page.keyboard.down('Control');
+    await page.mouse.click(pb.x, pb.y);
+    await page.keyboard.up('Control');
+    expect((await state(page)).selection).toEqual([a]);
+  });
+
+  test('undo and redo jump to the set that changed', async ({ page }) => {
+    await openProject(page, 'field');
+    await addPerformers(page, 3);
+    await page.getByTestId('set-add').click();
+    await page.getByTestId('set-add').click();
+    await page.getByTestId('tool-select').click();
+    const s = await state(page);
+    const id = s.performers[0].id;
+    const from = await toPage(page, s.positions[id]);
+    await page.mouse.click(from.x, from.y);
+    await drag(page, from, { x: from.x + 60, y: from.y + 30 });
+    expect((await state(page)).curSet).toBe(2);
+    await page.getByTestId('set-chip').first().click();
+    await page.getByTestId('undo').click();
+    const u = await state(page);
+    expect(u.curSet).toBe(2);
+    expect(u.positions[id]).toEqual(s.positions[id]);
+    await page.getByTestId('set-chip').first().click();
+    await page.getByTestId('redo').click();
+    expect((await state(page)).curSet).toBe(2);
+  });
+
   test('the editor has no bottom navigation (more room on a phone)', async ({ page }) => {
     await openProject(page, 'street');
     await expect(page.getByTestId('nav-home')).toHaveCount(0);

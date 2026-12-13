@@ -64,7 +64,7 @@ export class EditorStore {
     return this.set.positions;
   }
 
-  private touch() {
+  private touch(undone?: ProjectCommand) {
     this.rev++;
     this.canUndo = this.history.canUndo;
     this.canRedo = this.history.canRedo;
@@ -73,6 +73,11 @@ export class EditorStore {
     if (this.selection.some((id) => !ids.includes(id)))
       this.selection = this.selection.filter((id) => ids.includes(id));
     if (this.curSet >= this.project.sets.length) this.curSet = this.project.sets.length - 1;
+    // undo/redo of a change in another set: show it
+    if (undone?.setId) {
+      const i = this.project.sets.findIndex((s) => s.id === undone.setId);
+      if (i >= 0) this.curSet = i;
+    }
     this.markDirty();
   }
 
@@ -81,10 +86,12 @@ export class EditorStore {
     this.touch();
   }
   undo() {
-    if (this.history.undo(this.project)) this.touch();
+    const c = this.history.undo(this.project);
+    if (c) this.touch(c);
   }
   redo() {
-    if (this.history.redo(this.project)) this.touch();
+    const c = this.history.redo(this.project);
+    if (c) this.touch(c);
   }
 
   /** Non-undoable settings change (grid, snap, ghost...). */
@@ -237,7 +244,7 @@ export class EditorStore {
   moveSet(dir: -1 | 1) {
     const to = this.curSet + dir;
     if (to < 0 || to >= this.project.sets.length) return;
-    this.exec(reorderSet(this.curSet, to));
+    this.exec(reorderSet(this.curSet, to, this.set.id));
     this.curSet = to;
   }
   goSet(i: number) {
