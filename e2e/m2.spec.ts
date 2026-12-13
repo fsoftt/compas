@@ -273,6 +273,7 @@ test.describe('animation', () => {
     const before = (await state(page)).sets;
     await page.getByTestId('play').click();
     await expect.poll(async () => (await state(page)).playing).toBe(true);
+    await expect.poll(async () => (await state(page)).time).toBeGreaterThan(0.5); // away from the set
     await expect(page.getByTestId('open-performers')).toBeDisabled();
     await expect(page.getByTestId('open-path')).toBeDisabled();
     await expect(page.getByTestId('undo')).toBeDisabled();
