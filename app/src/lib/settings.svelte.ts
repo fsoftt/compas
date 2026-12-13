@@ -1,4 +1,5 @@
 import { detectLang, translate, type Lang } from './i18n';
+import type { RotateMode } from './viewport';
 
 export type Theme = 'dark' | 'light';
 
@@ -16,6 +17,8 @@ class Settings {
   lang = $state<Lang>(read<Lang>('compas.lang', ['es', 'en'], detectLang(globalThis.navigator?.language)));
   theme = $state<Theme>(read<Theme>('compas.theme', ['dark', 'light'], 'dark'));
 
+  rotateView = $state<RotateMode>(read<RotateMode>('compas.rotateView', ['auto', 'always', 'never'], 'auto'));
+
   constructor() {
     this.apply();
   }
@@ -29,6 +32,14 @@ class Settings {
     this.lang = l;
     localStorage.setItem('compas.lang', l);
     this.apply();
+  }
+  setRotateView(m: RotateMode) {
+    this.rotateView = m;
+    try {
+      localStorage.setItem('compas.rotateView', m);
+    } catch {
+      /* storage blocked */
+    }
   }
   setTheme(t: Theme) {
     this.theme = t;

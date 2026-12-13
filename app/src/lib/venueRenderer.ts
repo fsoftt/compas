@@ -17,12 +17,14 @@ export function drawVenue(
   ch: number,
   dpr: number,
   pal: Palette,
+  showGrid = true,
 ) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = pal.bg;
   ctx.fillRect(0, 0, cw, ch);
   ctx.save();
   ctx.translate(view.ox, view.oy);
+  ctx.rotate(view.rot);
   ctx.scale(view.scale, view.scale);
   const { w, h } = venueSize(venue);
   const px = 1 / view.scale; // one css pixel in world units
@@ -108,10 +110,18 @@ export function drawVenue(
   } else {
     ctx.fillStyle = pal.surface;
     ctx.fillRect(0, 0, w, h);
-    grid(8);
+    if (showGrid) grid(8);
     ctx.strokeStyle = pal.accent;
     ctx.lineWidth = 2 * px;
     ctx.strokeRect(0, 0, w, h);
+  }
+  // 1-step grid, only when zoomed in enough to be useful
+  if (showGrid && view.scale >= 9) {
+    ctx.strokeStyle = '#ffffff';
+    ctx.globalAlpha = 0.14;
+    for (let x = 0; x <= w + 1e-6; x++) line(x, 0, x, h, 1);
+    for (let y = 0; y <= h + 1e-6; y++) line(0, y, w, y, 1);
+    ctx.globalAlpha = 1;
   }
   ctx.restore();
 }

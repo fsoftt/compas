@@ -39,6 +39,22 @@
   </div>
 
   <div class="group card">
+    <h2>{t('settings.rotateView')}</h2>
+    <div class="seg three">
+      {#each ['auto', 'always', 'never'] as const as m (m)}
+        <button
+          class:sel={settings.rotateView === m}
+          onclick={() => settings.setRotateView(m)}
+          data-testid={`rotate-${m}`}
+        >
+          {t(`settings.rotate.${m}`)}
+        </button>
+      {/each}
+    </div>
+    <p class="hint">{t('settings.rotateHint')}</p>
+  </div>
+
+  <div class="group card">
     <h2>{t('settings.about')}</h2>
     <p>Compas · {t('settings.version', { v: version })}</p>
     <p>
@@ -81,6 +97,13 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 8px;
+  }
+  .seg.three {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .hint {
+    color: var(--muted);
+    font-size: 0.9rem;
   }
   .seg button {
     min-height: 48px;
