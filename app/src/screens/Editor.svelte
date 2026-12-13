@@ -6,7 +6,7 @@
   import ShapesSheet from '../editor/ShapesSheet.svelte';
   import ViewSheet from '../editor/ViewSheet.svelte';
   import SetsStrip from '../editor/SetsStrip.svelte';
-  import { getProject } from '../lib/storage';
+  import { loadProject } from '../lib/recovery';
   import { venueSize } from '../lib/model';
   import { t, settings } from '../lib/settings.svelte';
   import { go } from '../lib/router.svelte';
@@ -45,7 +45,7 @@
   let inter: Interaction | undefined;
 
   // svelte-ignore state_referenced_locally
-  getProject(id).then((p) => {
+  loadProject(id).then((p) => {
     if (p) store = new EditorStore(p);
     else location.replace('#/'); // deleted or bogus id: leave without a history loop
   });
@@ -210,19 +210,20 @@
         store.nudge(d.x * amount, d.y * amount);
       }
     };
-    const onHide = () => {
-      if (document.visibilityState === 'hidden') void store?.flush();
+    const onHide = () => store?.flushNow();
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') onHide();
     };
     addEventListener('keydown', onKey);
     addEventListener('keyup', onKey);
     addEventListener('pagehide', onHide);
-    document.addEventListener('visibilitychange', onHide);
+    document.addEventListener('visibilitychange', onVis);
 
     return () => {
       removeEventListener('keydown', onKey);
       removeEventListener('keyup', onKey);
       removeEventListener('pagehide', onHide);
-      document.removeEventListener('visibilitychange', onHide);
+      document.removeEventListener('visibilitychange', onVis);
       ro.disconnect();
       offInter?.();
       cancelAnimationFrame(raf);

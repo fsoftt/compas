@@ -35,8 +35,9 @@ export async function getProject(id: string): Promise<Project | undefined> {
   return p ? migrateProject(p) : undefined;
 }
 
-export async function saveProject(p: Project): Promise<Project> {
-  const next = { ...p, updatedAt: Date.now() };
+/** `updatedAt` should be the time the data was captured, so a slow older write cannot look newer than a later snapshot. */
+export async function saveProject(p: Project, updatedAt = Date.now()): Promise<Project> {
+  const next = { ...p, updatedAt };
   await (await db()).put('projects', next);
   return next;
 }

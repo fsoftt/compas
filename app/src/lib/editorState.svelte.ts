@@ -28,7 +28,11 @@ import {
 import { nextLabelNumber, placeBlock } from './placement';
 import { presetById } from './presets';
 import { saveProject } from './storage';
+import { clearDirtySnapshot, writeDirtySnapshot } from './recovery';
 import { defaultRegion } from './viewport';
+
+/** Autosave delay after the last change. */
+export const SAVE_DEBOUNCE_MS = 300;
 
 export type SaveState = 'saved' | 'saving' | 'error';
 
@@ -106,7 +110,7 @@ export class EditorStore {
     this.dirty = true;
     this.save = 'saving';
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.flush(), 500);
+    this.timer = setTimeout(() => void this.flush(), SAVE_DEBOUNCE_MS);
   }
 
   /** Write now (also used on page hide). Async; never blocks the UI. */
@@ -115,15 +119,30 @@ export class EditorStore {
     if (!this.dirty) return this.saving;
     this.dirty = false;
     const snap = $state.snapshot(this.project) as Project;
+    const stamp = Date.now();
     this.saving = this.saving
-      .then(() => saveProject(snap))
+      .then(() => saveProject(snap, stamp))
       .then(() => {
-        if (!this.dirty) this.save = 'saved';
+        if (!this.dirty) {
+          this.save = 'saved';
+          clearDirtySnapshot(snap.id);
+        }
       })
       .catch(() => {
         this.save = 'error';
       });
     return this.saving;
+  }
+
+  /**
+   * Page is going away (pagehide / tab hidden): start the async save and also write the project to
+   * localStorage synchronously, because an IndexedDB write may never finish. loadProject recovers it.
+   */
+  flushNow() {
+    if (this.dirty || this.save === 'saving') {
+      writeDirtySnapshot($state.snapshot(this.project) as Project, Date.now());
+    }
+    void this.flush();
   }
 
   // ---- selection ------------------------------------------------------------------------
