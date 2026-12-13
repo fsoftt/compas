@@ -15,6 +15,15 @@
   }: { store: EditorStore; ctl: MusicController; engine: AudioEngine; wide: boolean } = $props();
 
   let fileInput = $state<HTMLInputElement>();
+  // a short phone in landscape: a smaller waveform leaves room for the controls under it
+  let shortScreen = $state(false);
+  $effect(() => {
+    const mq = matchMedia('(max-height: 520px)');
+    shortScreen = mq.matches;
+    const on = () => (shortScreen = mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  });
   let confirmRemove = $state(false);
   const m = $derived(store.music);
   const audio = $derived(m.audio);
@@ -66,9 +75,9 @@
 
   {#if !wide && store.peaks}
     <div class="wavewrap" data-testid="wave-sticky">
-      <Waveform {store} peaks={store.peaks} height={120} />
+      <Waveform {store} peaks={store.peaks} height={shortScreen ? 76 : 120} />
     </div>
-    <p class="muted small">{t('music.waveHint')}</p>
+    {#if !shortScreen}<p class="muted small">{t('music.waveHint')}</p>{/if}
   {/if}
 
   <section class="blk" data-testid="music-audio">

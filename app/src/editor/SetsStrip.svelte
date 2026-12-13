@@ -131,8 +131,8 @@
           </button>
         </div>
         {#if store.curSet > 0 && store.set.anchorMeasure !== undefined}
-          <p class="muted" data-testid="set-anchored">
-            {t('music.anchoredAt', { m: store.set.anchorMeasure })}
+          <div class="pin" data-testid="set-anchored" title={t('music.anchoredHint')}>
+            <span class="muted">{t('music.anchoredAt', { m: store.set.anchorMeasure })}</span>
             <button
               class="btn"
               onclick={() => store.releaseAnchor(store.curSet)}
@@ -140,7 +140,7 @@
             >
               {t('music.anchorRelease')}
             </button>
-          </p>
+          </div>
         {/if}
         {#if store.anchorBroken[store.curSet]}
           <p class="err" role="alert" data-testid="set-anchor-broken">
@@ -205,6 +205,12 @@
   .anchor {
     display: grid;
     gap: 6px;
+  }
+  .pin {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
   }
   .arow {
     display: flex;

@@ -56,6 +56,26 @@
     clampView();
   }
 
+  /** Text on a small backing plate, so it reads over the waveform and the grid. Returns its width. */
+  function tag(
+    text: string,
+    x: number,
+    y: number,
+    color: string,
+    baseline: 'top' | 'bottom' | 'middle',
+  ): number {
+    const ctx = canvas!.getContext('2d')!;
+    ctx.textBaseline = baseline;
+    const tw = Math.ceil(ctx.measureText(text).width);
+    ctx.globalAlpha = 0.78;
+    ctx.fillStyle = css('--bg');
+    ctx.fillRect(x - 2, y - 1, tw + 4, 14);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y);
+    return tw + 4;
+  }
+
   function draw() {
     raf = 0;
     const c = canvas;
@@ -112,10 +132,7 @@
           ctx.moveTo(x, 0);
           ctx.lineTo(x, h);
           ctx.stroke();
-          if ((p.measure - 1) % step === 0) {
-            ctx.fillStyle = css('--text');
-            ctx.fillText(String(p.measure), x + 3, 2);
-          }
+          if ((p.measure - 1) % step === 0) tag(String(p.measure), x + 3, 1, css('--text'), 'top');
         } else if (beatPx >= 7) {
           ctx.strokeStyle = line;
           ctx.globalAlpha = 0.45;
@@ -130,7 +147,8 @@
     }
     ctx.globalAlpha = 1;
 
-    // tempo / meter changes
+    // tempo / meter changes (a label that would run into the previous one is left out)
+    let labelEnd = -Infinity;
     for (const seg of tempo.segments.slice(1)) {
       const x = Math.round(xOf(tempo.beatToSec(tempo.beatsAtMeasure(seg.startMeasure)))) + 0.5;
       if (x < -60 || x > w) continue;
@@ -140,10 +158,17 @@
       ctx.moveTo(x, 0);
       ctx.lineTo(x, h);
       ctx.stroke();
-      ctx.fillStyle = css('--gold-text');
-      ctx.textBaseline = 'bottom';
-      ctx.fillText(`♩${seg.bpm} ${seg.beatsPerMeasure}/${seg.beatUnit ?? 4}`, x + 3, h - 2);
-      ctx.textBaseline = 'top';
+      if (x + 3 > labelEnd + 4)
+        labelEnd =
+          x +
+          3 +
+          tag(
+            `♩${seg.bpm} ${seg.beatsPerMeasure}/${seg.beatUnit ?? 4}`,
+            x + 3,
+            h - 12,
+            css('--gold-text'),
+            'top',
+          );
     }
 
     // sets

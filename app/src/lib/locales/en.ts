@@ -268,7 +268,8 @@ export const en: Record<string, string> = {
   'music.anchorAt': 'Anchor to measure',
   'music.anchor': 'Anchor',
   'music.anchorErr': 'Does not fit: the measure must come after the previous set.',
-  'music.anchoredAt': 'Pinned to measure {m}: its counts follow the tempo map.',
+  'music.anchoredAt': 'Pinned to measure {m}',
+  'music.anchoredHint': 'Its counts follow the tempo map, so it keeps this measure.',
   'music.anchorRelease': 'Release',
   'music.anchorBroken':
     'Cannot reach measure {m}: it falls before the end of the previous set. Shorten earlier sets or release the anchor.',
