@@ -8,6 +8,10 @@
   --gold: #f5b82e;
   --purple: #7c5cff;
   --crimson: #e63950;
+  --gold-text: #f5b82e;
+  --crimson-strong: #c92a42;
+  --purple-strong: #6a48f0;
+  --green-strong: #17753b;
   --on-gold: #1a1300;
   --radius: 16px;
   --nav-h: 64px;
@@ -21,6 +25,7 @@
   --text: #17142e;
   --muted: #5d5883;
   --gold: #d99a00;
+  --gold-text: #8a5a00;
   --on-gold: #1a1300;
   color-scheme: light;
 }
@@ -60,7 +65,7 @@ p {
   margin: 0;
 }
 a {
-  color: var(--gold);
+  color: var(--gold-text);
 }
 :focus-visible {
   outline: 3px solid var(--purple);
@@ -85,7 +90,7 @@ a {
   border-color: transparent;
 }
 .btn.danger {
-  background: var(--crimson);
+  background: var(--crimson-strong);
   color: #fff;
   border-color: transparent;
 }

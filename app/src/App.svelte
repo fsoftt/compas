@@ -76,6 +76,6 @@
     font-size: 0.75rem;
   }
   nav button.active {
-    color: var(--gold);
+    color: var(--gold-text);
   }
 </style>

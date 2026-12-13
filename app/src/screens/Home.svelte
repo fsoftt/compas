@@ -387,14 +387,14 @@
     font-weight: 700;
     padding: 2px 10px;
     border-radius: 99px;
-    background: var(--purple);
+    background: var(--purple-strong);
     color: #fff;
   }
   .badge.street {
-    background: var(--crimson);
+    background: var(--crimson-strong);
   }
   .badge.field {
-    background: #1f8a4a;
+    background: var(--green-strong);
   }
   .menu {
     position: absolute;
