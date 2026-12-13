@@ -497,6 +497,10 @@ export class EditorStore {
     this.playing = false;
     this.seek(t);
   }
+  /** Seek from the timeline or the waveform: keeps playing when playing (the player re-syncs the audio), stays paused otherwise. */
+  scrub(t: number) {
+    this.seek(t);
+  }
   /** Jump to the next / previous set arrival. */
   gotoNextSet() {
     this.scrubTo(nextSetTime(this.tl, this.time));

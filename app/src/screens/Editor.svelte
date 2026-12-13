@@ -193,6 +193,8 @@
       },
       view: () => ({ ...view }),
       seek: (t: number) => store!.scrubTo(t),
+      /** Seek the way the timeline does: keeps playing when playing. */
+      scrub: (t: number) => store!.scrub(t),
       ctrlHandles: () => $state.snapshot(store!.ctrlHandles()),
       /** Draw timing since the last call (ms) for the performance test. */
       perf: () => {

@@ -79,6 +79,15 @@ export class Player {
     const tempo = s.tempo;
     const total = s.total;
     const from = s.time;
+    // the clock was moved from outside (timeline / waveform scrub) while playing: carry on from the new spot
+    if (Number.isFinite(this.lastTo) && Math.abs(from - this.lastTo) > 1e-6) {
+      this.lastClick = Math.floor(from + 1e-9);
+      this.lastTo = from;
+      if (this.audioMode) {
+        eng.seek(tempo.countToSec(from));
+        eng.smoother.reset();
+      }
+    }
     // a long gap (tab was hidden) must not teleport the show
     const dt = Math.min(0.25, Math.max(0, (now - this.last) / 1000));
     this.last = now;
