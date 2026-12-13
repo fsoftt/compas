@@ -35,9 +35,17 @@ export function drawVenue(
     ctx.stroke();
   };
   const grid = (every: number) => {
-    ctx.strokeStyle = pal.line;
-    for (let x = 0; x <= w + 1e-6; x += every) line(x, 0, x, h, 0.6);
-    for (let y = 0; y <= h + 1e-6; y += every) line(0, y, w, y, 0.6);
+    // pal.text at low alpha stays visible but subtle on both dark and light themes
+    ctx.strokeStyle = pal.text;
+    ctx.globalAlpha = 0.2;
+    for (let x = 0; x <= w + 1e-6; x += every) line(x, 0, x, h, 1);
+    for (let y = 0; y <= h + 1e-6; y += every) line(0, y, w, y, 1);
+    ctx.globalAlpha = 0.45;
+    ctx.setLineDash([6 * px, 5 * px]);
+    line(w / 2, 0, w / 2, h, 1);
+    line(0, h / 2, w, h / 2, 1);
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
   };
 
   if (venue.type === 'street') {
@@ -52,8 +60,10 @@ export function drawVenue(
     ctx.setLineDash([4, 4]);
     line(0, h / 2, w, h / 2, 1.5);
     ctx.setLineDash([]);
-    ctx.strokeStyle = pal.line;
-    for (let x = 0; x <= w; x += 8) line(x, 0, x, h, 0.5);
+    ctx.strokeStyle = '#ffffff';
+    ctx.globalAlpha = 0.18;
+    for (let x = 0; x <= w; x += 8) line(x, 0, x, h, 1);
+    ctx.globalAlpha = 1;
   } else if (venue.type === 'field') {
     ctx.fillStyle = '#1f6b3a';
     ctx.fillRect(0, 0, w, h);
@@ -66,14 +76,32 @@ export function drawVenue(
       const x = ez + yd * STEPS_PER_YARD;
       line(x, 0, x, h, yd % 10 === 0 ? 1.6 : 0.8);
     }
-    // hash marks (every yard)
-    ctx.strokeStyle = 'rgba(255,255,255,0.6)';
-    const hashY = [h * 0.37, h * 0.63];
+    // hash marks (every yard): inbound hashes (NCAA, 20 yd from each sideline) and sideline ticks
+    const tick = 1 * STEPS_PER_YARD;
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    const hashY = [h * 0.375, h * 0.625];
     for (let yd = 0; yd <= 100; yd++) {
       const x = ez + yd * STEPS_PER_YARD;
-      for (const y of hashY) line(x, y - 0.6, x, y + 0.6, 0.8);
-      line(x, 0, x, 0.8, 0.8);
-      line(x, h - 0.8, x, h, 0.8);
+      for (const y of hashY) line(x, y - tick / 2, x, y + tick / 2, 1.2);
+      line(x, 0, x, tick, 1.2);
+      line(x, h - tick, x, h, 1.2);
+    }
+    // yard numbers on both sidelines; the far sideline is upside down, as seen from above
+    const fs = 4 * STEPS_PER_YARD * 0.8;
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.font = `700 ${fs}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const inset = 9 * STEPS_PER_YARD;
+    for (let yd = 10; yd <= 90; yd += 10) {
+      const label = String(50 - Math.abs(50 - yd));
+      const x = ez + yd * STEPS_PER_YARD;
+      ctx.fillText(label, x, h - inset);
+      ctx.save();
+      ctx.translate(x, inset);
+      ctx.rotate(Math.PI);
+      ctx.fillText(label, 0, 0);
+      ctx.restore();
     }
     ctx.strokeStyle = '#fff';
     ctx.strokeRect(0, 0, w, h);
