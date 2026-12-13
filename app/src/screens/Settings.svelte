@@ -41,7 +41,11 @@
   <div class="group card">
     <h2>{t('settings.about')}</h2>
     <p>Compas · {t('settings.version', { v: version })}</p>
-    <p><a class="tap" href="https://github.com/fsoftt/compas" target="_blank" rel="noopener">{t('settings.repo')}</a></p>
+    <p>
+      <a class="tap" href="https://github.com/fsoftt/compas" target="_blank" rel="noopener">
+        {t('settings.repo')}
+      </a>
+    </p>
     <p><a class="tap" href="../" data-testid="landing-link">{t('settings.landing')}</a></p>
   </div>
 </section>
