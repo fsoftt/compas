@@ -26,6 +26,8 @@ export class AudioEngine {
   /** The browser refused to play (autoplay policy, decode error): the animation falls back to its own clock. */
   failed = false;
   ended = false;
+  /** Where playback was paused: the animation count and the element's own position at that moment. */
+  private pausedAt: { count: number; sec: number; at: number } | undefined;
 
   constructor() {
     this.el = new Audio();
@@ -137,12 +139,29 @@ export class AudioEngine {
     this.ended = false;
   }
 
-  /** Start playing from `sec` at `rate`. Resolves when playback was requested; `running` follows `playing`. */
-  async start(sec: number, rate: number): Promise<void> {
+  /**
+   * The audio still sits exactly where `pause(count, sec)` left it and neither the animation clock (`count`)
+   * nor the audio second it maps to (`sec`, which moves with the offset / tempo map) changed: playing can carry
+   * on from the element's own position, without a seek (no gap, nothing replayed).
+   */
+  resumable(count: number, sec: number): boolean {
+    const p = this.pausedAt;
+    return (
+      !!p && !this.ended && p.count === count && Math.abs(p.sec - sec) < 1e-9 && p.at === this.el.currentTime
+    );
+  }
+
+  /**
+   * Start playing from `sec` at `rate`. Resolves when playback was requested; `running` follows `playing`.
+   * With `count` (the animation clock) a resume right after `pause(count, sec)` skips the seek.
+   */
+  async start(sec: number, rate: number, count?: number): Promise<void> {
     if (!this.url) return;
     await this.prime();
     this.failed = false;
-    this.seek(sec);
+    if (count === undefined || !this.resumable(count, sec)) this.seek(sec);
+    this.ended = false;
+    this.pausedAt = undefined;
     this.el.playbackRate = clampRate(rate);
     this.el.preservesPitch = true;
     this.smoother.reset();
@@ -154,9 +173,12 @@ export class AudioEngine {
     }
   }
 
-  pause() {
+  /** Pause. Give the animation clock (`count`) and its audio second (`sec`) to allow a seamless resume from here. */
+  pause(count?: number, sec?: number) {
     this.el.pause();
     this.running = false;
+    this.pausedAt =
+      count === undefined || sec === undefined ? undefined : { count, sec, at: this.el.currentTime };
   }
 
   setRate(rate: number) {

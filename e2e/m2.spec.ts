@@ -381,7 +381,7 @@ test.describe('animation', () => {
     expect(near(m2, straightMid, 0.01)).toBe(true);
   });
 
-  test('metronome clicks once per count, accent on count 1; trails toggle; easing setting', async ({
+  test('metronome clicks once per count, accent on each measure downbeat; trails toggle; easing setting', async ({
     page,
   }) => {
     await twoSets(page);
@@ -405,7 +405,7 @@ test.describe('animation', () => {
       (window as unknown as { __compas: { clicks(): { ticks: number; accents: number } } }).__compas.clicks(),
     );
     expect(c.ticks).toBe(16); // counts 1..16
-    expect(c.accents).toBe(1); // count 1 of set 2
+    expect(c.accents).toBe(4); // downbeats of measures 1-4 (counts 4, 8, 12, 16)
   });
 
   test('200 performers play smoothly (draw time per frame)', async ({ page }) => {

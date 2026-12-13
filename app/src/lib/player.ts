@@ -1,4 +1,3 @@
-import { setAt } from './animation';
 import type { AudioEngine } from './audioEngine';
 import { clampRate } from './audioEngine';
 import type { EditorStore } from './editorState.svelte';
@@ -22,6 +21,8 @@ export class Player {
   private last = 0;
   private lastClick = 0;
   private audioMode = false;
+  /** Animation clock at the end of the last frame: where the audio was when playback stopped. */
+  private lastTo = NaN;
   /** Audio time (seconds) handed to the output now; the reference for scheduling clicks. */
   fedSec = 0;
   /** Test hook: the last frame's clocks, taken together (rAF time, raw audio time, animation time in audio seconds). */
@@ -44,12 +45,13 @@ export class Player {
     this.last = performance.now();
     this.lastClick = Math.floor(s.time + 1e-9);
     this.audioMode = this.engine.hasAudio;
+    this.lastTo = s.time;
     if (this.audioMode) {
       // state left over from the last run must not make the first frames think the music is over
       this.engine.ended = false;
       this.engine.failed = false;
       this.engine.smoother.reset();
-      void this.engine.start(s.tempo.countToSec(s.time), this.rate());
+      void this.engine.start(s.tempo.countToSec(s.time), this.rate(), s.time);
     }
     this.raf = requestAnimationFrame(this.frame);
   }
@@ -57,7 +59,15 @@ export class Player {
   stop() {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
-    if (this.engine.hasAudio) this.engine.pause();
+    if (this.engine.hasAudio) {
+      // the audio stopped where the last frame left the clock, not at the (possibly scrubbed) clock of now
+      const c = this.lastTo;
+      this.engine.pause(
+        Number.isFinite(c) ? c : undefined,
+        Number.isFinite(c) ? this.store.tempo.countToSec(c) : undefined,
+      );
+    }
+    this.lastTo = NaN;
     this.audioMode = false;
   }
 
@@ -112,6 +122,7 @@ export class Player {
       this.scheduleClicks(to, rate);
     }
     s.seek(to);
+    this.lastTo = to;
     if (this.audioMode)
       this.sample = { wall: now, audio: eng.rawTime() - eng.latency(), anim: tempo.countToSec(to) };
     if (to >= total && !wrapped) s.playing = false;
@@ -120,7 +131,7 @@ export class Player {
 
   /**
    * Hand the clicks of every whole count up to `lookahead` seconds ahead of `to` to the audio clock.
-   * Accent on count 1 of a set's move.
+   * Accent on the downbeat of every measure of the tempo map.
    */
   private scheduleClicks(to: number, rate: number) {
     const s = this.store;
@@ -135,9 +146,9 @@ export class Player {
     // without music the visuals are not delayed by the output, so the click is sent that much earlier
     const early = this.audioMode ? 0 : this.engine.latency();
     for (let n = this.lastClick + 1; n <= last; n++) {
-      const a = setAt(s.tl, n);
+      const pos = tempo.positionAtCount(n);
       const when = ctx ? ctx.currentTime + (tempo.countToSec(n) - this.fedSec) / rate - early : 0;
-      this.clicker.tickAt(when, a.hold === 0 && Math.abs(a.countInSet - 1) < 1e-6);
+      this.clicker.tickAt(when, pos.beat === 1 && pos.frac < 0.01, n, tempo.countToSec(n));
     }
     this.lastClick = Math.max(this.lastClick, last);
   }

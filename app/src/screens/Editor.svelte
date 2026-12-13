@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import '../editor/editor.css';
   import PerformersSheet from '../editor/PerformersSheet.svelte';
   import TransformSheet from '../editor/TransformSheet.svelte';
@@ -209,6 +209,7 @@
         return r;
       },
       clicks: () => ({ ticks: metronome.ticks, accents: metronome.accents }),
+      clickLog: () => metronome.log.splice(0),
       /** Audio engine state, sampled atomically with the animation clock (A/V sync tests). */
       audio: () => {
         const s = store!;
@@ -223,6 +224,8 @@
           rate: engine.el.playbackRate,
           preservesPitch: engine.el.preservesPitch,
           ctxState: engine.ctx?.state ?? 'none',
+          ctxTime: engine.ctx?.currentTime ?? 0,
+          resumable: engine.resumable(s.time, s.tempo.countToSec(s.time)),
           latency: engine.latency(),
           wall: performance.now(),
           animSec: s.tempo.countToSec(s.time),
@@ -435,8 +438,9 @@
     if (!store) return;
     const playing = store.playing;
     player ??= new Player(store, engine, metronome);
-    if (playing) player.start();
-    else player.stop();
+    // start / stop read the clock and the tempo map: those must not re-run this effect
+    const pl = player;
+    untrack(() => (playing ? pl.start() : pl.stop()));
   });
   // no editing sheets while playing or between sets
   $effect(() => {
@@ -458,7 +462,8 @@
   // paused: keep the audio's playhead on the animation's
   $effect(() => {
     if (!store || !store.audioReady || store.playing) return;
-    engine.seek(store.tempo.countToSec(store.time));
+    const sec = store.tempo.countToSec(store.time);
+    if (!engine.resumable(store.time, sec)) engine.seek(sec);
   });
 
   // redraw when anything visible changes

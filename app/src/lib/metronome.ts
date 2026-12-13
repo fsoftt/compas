@@ -5,6 +5,8 @@ export class Metronome {
   /** Test hook: ticks scheduled so far, and how many were accented. */
   ticks = 0;
   accents = 0;
+  /** Test hook: the most recent scheduled ticks (audio-context time, accent, count, expected audio second). */
+  log: { when: number; accent: boolean; n: number; sec: number }[] = [];
 
   constructor(private engine: AudioEngine) {}
 
@@ -14,9 +16,11 @@ export class Metronome {
   }
 
   /** Schedule a tick at audio-context time `when` (seconds; past times play now). */
-  tickAt(when: number, accent: boolean) {
+  tickAt(when: number, accent: boolean, n = 0, sec = 0) {
     this.ticks++;
     if (accent) this.accents++;
+    this.log.push({ when, accent, n, sec });
+    if (this.log.length > 2000) this.log.splice(0, 500);
     const ctx = this.engine.ctx;
     const bus = this.engine.clickBus;
     if (!ctx || !bus || ctx.state !== 'running') return;

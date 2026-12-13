@@ -26,6 +26,7 @@ export interface AudioInfo {
   rate: number;
   preservesPitch: boolean;
   ctxState: string;
+  resumable: boolean;
   wall: number;
   animSec: number;
   sample: { wall: number; audio: number; anim: number } | null;

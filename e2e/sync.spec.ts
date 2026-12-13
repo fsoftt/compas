@@ -96,4 +96,40 @@ test.describe('music sync', () => {
     expect(on.frames).toBeGreaterThan(30);
     expect(on.p95Ms).toBeLessThan(off.p95Ms * 1.5 + 2);
   });
+  test('pause and resume carry on from the same audio position; scrubbing while playing moves the audio', async ({
+    page,
+  }) => {
+    await setup(page);
+    await closeSheet(page);
+    await page.getByTestId('play').click();
+    await expect.poll(async () => (await audio(page)).running).toBe(true);
+    await page.waitForTimeout(1200);
+    await page.getByTestId('play').click(); // pause
+    await expect.poll(async () => (await audio(page)).paused).toBe(true);
+    const paused = await audio(page);
+    // nothing replays and nothing seeks: the audio sits where it stopped and is ready to resume from there
+    expect(paused.resumable).toBe(true);
+    await page.waitForTimeout(300);
+    expect((await audio(page)).currentTime).toBe(paused.currentTime);
+    await page.getByTestId('play').click(); // resume
+    await expect.poll(async () => (await audio(page)).running).toBe(true);
+    const resumed = await audio(page);
+    expect(resumed.currentTime).toBeGreaterThanOrEqual(paused.currentTime); // never jumps back
+    expect(resumed.currentTime - paused.currentTime).toBeLessThan(0.25);
+    await page.waitForTimeout(1500);
+    const s = (await audio(page)).sample!;
+    expect(Math.abs(s.anim - s.audio)).toBeLessThan(0.02);
+    // a scrub while playing stops and puts the audio on the new spot
+    await page.evaluate(() =>
+      (window as unknown as { __compas: { seek(t: number): void } }).__compas.seek(30),
+    );
+    await expect.poll(async () => Math.abs((await audio(page)).currentTime - 15)).toBeLessThan(0.02);
+    expect((await state(page)).playing).toBe(false);
+    // a changed offset while paused moves the audio target: no stale resume
+    await page.getByTestId('open-music').click();
+    await page.getByTestId('offset-plus').click();
+    await expect
+      .poll(async () => (await audio(page)).currentTime)
+      .toBeCloseTo((await state(page)).music.offset + 30 * 0.5, 2);
+  });
 });
