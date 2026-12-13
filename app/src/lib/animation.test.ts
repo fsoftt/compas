@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   buildTimeline,
   defaultCtrl,
+  followCtrl,
   formatPosition,
   formatStep,
   MAX_STRIDE,
   nearestSet,
   nextCount,
+  lerpPosition,
   nextSetTime,
   pathPoint,
   positionAt,
@@ -212,5 +214,54 @@ describe('step size', () => {
     expect(stepInfos(p, 1).p.level).toBe('ok');
     expect(stepInfos(p, 2).p.stride).toBe(2); // 16 steps in 8 counts
     expect(stepInfos(p, 2).p.level).toBe('over');
+  });
+  it('with easing the step size is judged at the peak stride (1.5x the average)', () => {
+    // 12 steps in 16 counts: average 0.75 (ok), peak 1.125 (fast) ; 16 in 16: avg 1 (ok), peak 1.5 (over)
+    expect(stepInfo({ x: 0, y: 0 }, { x: 12, y: 0 }, 16).level).toBe('ok');
+    const fast = stepInfo({ x: 0, y: 0 }, { x: 12, y: 0 }, 16, MAX_STRIDE, 'ease');
+    expect(fast.stride).toBeCloseTo(1.125);
+    expect(fast.peak).toBe(true);
+    expect(fast.level).toBe('fast');
+    const over = stepInfo({ x: 0, y: 0 }, { x: 16, y: 0 }, 16, MAX_STRIDE, 'ease');
+    expect(over.stride).toBeCloseTo(1.5);
+    expect(over.level).toBe('over');
+    expect(stepInfo({ x: 3, y: 3 }, { x: 3, y: 3 }, 8, MAX_STRIDE, 'ease').level).toBe('still');
+    // the peak really is 1.5x: eased speed at u = 0.5 over a 16-step, 16-count move
+    const f = (u: number) => lerpPosition({ x: 0, y: 0 }, { x: 16, y: 0 }, u, 'ease').x;
+    expect((f(0.5 + 1e-4) - f(0.5 - 1e-4)) / 2e-4 / 16).toBeCloseTo(1.5, 3);
+  });
+  it('stepInfos uses the project easing', () => {
+    const p = demo();
+    p.settings.easing = 'ease';
+    expect(stepInfos(p, 1).p.stride).toBeCloseTo(1.5); // 16 steps in 16 counts
+    expect(stepInfos(p, 1).p.level).toBe('over');
+    expect(formatStep(stepInfos(p, 1).p, t)).toContain('peak');
+  });
+});
+
+describe('followCtrl', () => {
+  const a = { x: 0, y: 0 };
+  const b = { x: 10, y: 0 };
+  const c = { x: 4, y: 3 };
+  const near = (p: { x: number; y: number }, x: number, y: number) => {
+    expect(p.x).toBeCloseTo(x, 9);
+    expect(p.y).toBeCloseTo(y, 9);
+  };
+  it('translating the end moves the control point with the segment frame', () => {
+    near(followCtrl(c, a, b, a, { x: 20, y: 0 }), 8, 6); // segment twice as long: bow scales with it
+    near(followCtrl(c, a, b, { x: 5, y: 5 }, { x: 15, y: 5 }), 9, 8); // both ends translated
+  });
+  it('rotating the end about the start rotates the control point', () => {
+    near(followCtrl(c, a, b, a, { x: 0, y: 10 }), -3, 4);
+  });
+  it('is the identity when nothing changed and reversible', () => {
+    near(followCtrl(c, a, b, a, b), 4, 3);
+    const b2 = { x: 7, y: 9 };
+    const there = followCtrl(c, a, b, a, b2);
+    near(followCtrl(there, a, b2, a, b), 4, 3);
+  });
+  it('a segment without direction carries the control point with the midpoint', () => {
+    near(followCtrl({ x: 1, y: -4 }, a, a, a, { x: 6, y: 0 }), 4, -4);
+    near(followCtrl(c, a, b, a, a), 4 - 5, 3);
   });
 });

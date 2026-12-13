@@ -124,6 +124,7 @@
       anim,
       trails,
       ctrlOverride: inter?.ctrlOverride ?? null,
+      easing: pj.settings.easing,
       ctrlHandles: anim ? [] : store.ctrlHandles(),
       showGhost: p.settings.showGhost,
       showPaths: p.settings.showPaths,
@@ -400,7 +401,10 @@
     let pts: Pt[];
     if (sheet === 'shapes' && shape) {
       const { w, h } = venueSize(store.project.venue);
-      pts = [...shapeTargets(shape, store.selection.length, store.project.settings.snap, w, h), ...controlPoints(shape)];
+      pts = [
+        ...shapeTargets(shape, store.selection.length, store.project.settings.snap, w, h),
+        ...controlPoints(shape),
+      ];
     } else {
       const pos = store.positions();
       pts = store.selection.filter((i) => pos[i]).map((i) => pos[i]);

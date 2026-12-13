@@ -47,6 +47,9 @@ import { saveProject } from './storage';
 import { clearDirtySnapshot, writeDirtySnapshot } from './recovery';
 import { defaultRegion } from './viewport';
 
+/** Most curve handles drawn at once. */
+export const MAX_HANDLES = 8;
+
 /** Autosave delay after the last change. */
 export const SAVE_DEBOUNCE_MS = 300;
 
@@ -423,15 +426,30 @@ export class EditorStore {
     }
     if (changes.length) this.exec(setPaths(this.set.id, changes, 'curveHandle'));
   }
-  /** Control handles (world space) of the selected performers' curved paths into the current set. */
-  ctrlHandles(): { id: string; pt: Pt }[] {
-    if (this.curSet === 0 || !this.editable) return [];
-    const out: { id: string; pt: Pt }[] = [];
-    for (const id of this.selection) {
+  /** Selected performers whose path into the current set is a curve with a control point. */
+  private curvedSelection(): string[] {
+    if (this.curSet === 0) return [];
+    return this.selection.filter((id) => {
       const p = this.set.positions[id];
-      if (p?.path === 'curve' && p.ctrl) out.push({ id, pt: { x: p.ctrl.x, y: p.ctrl.y } });
-    }
-    return out;
+      return p?.path === 'curve' && p.ctrl;
+    });
+  }
+  /**
+   * Control handles (world space) of the selected performers' curved paths into the current set.
+   * Capped at MAX_HANDLES (first selected first) so a big group does not bury the canvas in diamonds.
+   */
+  ctrlHandles(): { id: string; pt: Pt }[] {
+    if (!this.editable) return [];
+    return this.curvedSelection()
+      .slice(0, MAX_HANDLES)
+      .map((id) => {
+        const c = this.set.positions[id].ctrl!;
+        return { id, pt: { x: c.x, y: c.y } };
+      });
+  }
+  /** Curved paths of the selection that have no handle because of the cap. */
+  hiddenHandles(): number {
+    return Math.max(0, this.curvedSelection().length - MAX_HANDLES);
   }
 }
 

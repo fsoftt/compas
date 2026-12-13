@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { EditorStore } from '../lib/editorState.svelte';
+  import { MAX_HANDLES, type EditorStore } from '../lib/editorState.svelte';
   import { formatStep, MAX_STRIDE, overMaxCount, type StepLevel } from '../lib/animation';
   import { LEVEL_COLOR } from '../lib/sceneRenderer';
   import { t } from '../lib/settings.svelte';
@@ -15,6 +15,11 @@
   const sel = $derived(store.selection.filter((id) => store.set.positions[id]));
   const curved = $derived(sel.filter((id) => store.set.positions[id].path === 'curve'));
   const allCurved = $derived(sel.length > 0 && curved.length === sel.length);
+  const hidden = $derived.by(() => {
+    void store.rev;
+    void store.selection.length;
+    return store.hiddenHandles();
+  });
   const over = $derived(overMaxCount(infos));
   const single = $derived(n === 1 ? infos[store.selection[0]] : undefined);
   const levels: StepLevel[] = ['ok', 'fast', 'over'];
@@ -51,6 +56,11 @@
       </button>
     </div>
     {#if curved.length}<p class="muted">{t('path.hint')}</p>{/if}
+    {#if hidden > 0}
+      <p class="muted" data-testid="path-handles-cap">
+        {t('path.handlesCap', { shown: MAX_HANDLES, n: curved.length })}
+      </p>
+    {/if}
     {#if single}
       <h3>{t('path.step')}</h3>
       <p class="step" data-testid="path-step">

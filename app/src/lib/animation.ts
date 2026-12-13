@@ -160,6 +160,31 @@ export function defaultCtrl(a: Pt, b: Pt): Pt {
   return { x: mid.x + (dy / len) * bow, y: mid.y - (dx / len) * bow };
 }
 
+/**
+ * Where a curve's control point goes when an end of its segment moves: it keeps its place relative to
+ * the segment (along it and across it, in segment lengths), so a moved, rotated, scaled or flipped
+ * group keeps its bows. `a0 -> b0` is the old segment, `a1 -> b1` the new one.
+ */
+export function followCtrl(c: Pt, a0: Pt, b0: Pt, a1: Pt, b1: Pt): Pt {
+  const ex = b0.x - a0.x;
+  const ey = b0.y - a0.y;
+  const fx = b1.x - a1.x;
+  const fy = b1.y - a1.y;
+  const len2 = ex * ex + ey * ey;
+  if (len2 < 1e-9 || fx * fx + fy * fy < 1e-9) {
+    // a segment without direction has no frame: carry the control point with the midpoint
+    return {
+      x: c.x + (a1.x + b1.x - a0.x - b0.x) / 2,
+      y: c.y + (a1.y + b1.y - a0.y - b0.y) / 2,
+    };
+  }
+  const rx = c.x - a0.x;
+  const ry = c.y - a0.y;
+  const s = (rx * ex + ry * ey) / len2;
+  const n = (-rx * ey + ry * ex) / len2;
+  return { x: a1.x + s * fx - n * fy, y: a1.y + s * fy + n * fx };
+}
+
 export interface PositionOpts {
   easing?: Easing;
   tl?: Timeline;
@@ -227,19 +252,31 @@ export interface StepInfo {
   /** Path length in steps. */
   distance: number;
   counts: number;
-  /** Steps per count (1 = the standard 8 to 5). */
+  /** Steps per count (1 = the standard 8 to 5). With easing it is the peak stride (1.5x the average). */
   stride: number;
+  /** True when `stride` is the peak of an eased move rather than the constant stride. */
+  peak: boolean;
   /** Step size as "x to 5" (x steps per 5 yards), null when standing still. */
   per5: number | null;
   /** still: no movement; ok: up to 8 to 5; fast: up to the max; over: faster than the max (warning). */
   level: StepLevel;
 }
 
-export function stepInfo(from: Pt, to: SetPosition, counts: number, maxStride = MAX_STRIDE): StepInfo {
+/** Fastest speed of the smoothstep ease, relative to a constant-speed move: d/du of 3u^2 - 2u^3 at u = 1/2. */
+export const EASE_PEAK = 1.5;
+
+export function stepInfo(
+  from: Pt,
+  to: SetPosition,
+  counts: number,
+  maxStride = MAX_STRIDE,
+  easing: Easing = 'none',
+): StepInfo {
   const c = curveCtrl(to);
   const distance = c ? quadLength(from, c, to) : Math.hypot(to.x - from.x, to.y - from.y);
   const n = Math.max(1, counts);
-  const stride = distance / n;
+  const peak = easing === 'ease' && distance >= 1e-6;
+  const stride = (distance / n) * (peak ? EASE_PEAK : 1);
   const level: StepLevel =
     distance < 1e-6
       ? 'still'
@@ -248,7 +285,7 @@ export function stepInfo(from: Pt, to: SetPosition, counts: number, maxStride = 
         : stride <= maxStride + 1e-9
           ? 'fast'
           : 'over';
-  return { distance, counts: n, stride, per5: stride > 1e-9 ? 8 / stride : null, level };
+  return { distance, counts: n, stride, peak, per5: stride > 1e-9 ? 8 / stride : null, level };
 }
 
 /** Step size of every performer for the transition into set `i` (empty for the first set). */
@@ -260,7 +297,7 @@ export function stepInfos(project: Project, i: number, maxStride = MAX_STRIDE): 
   for (const pf of project.performers) {
     const a = prev.positions[pf.id];
     const b = dest.positions[pf.id];
-    if (a && b) out[pf.id] = stepInfo(a, b, dest.counts, maxStride);
+    if (a && b) out[pf.id] = stepInfo(a, b, dest.counts, maxStride, project.settings.easing);
   }
   return out;
 }
@@ -275,7 +312,8 @@ const r1 = (n: number) => String(Math.round(n * 10) / 10);
 /** "8 to 5 (1 step per count)", "mark time" ... using keys `anim.step.*`. */
 export function formatStep(s: StepInfo, t: T): string {
   if (s.per5 === null) return t('anim.step.still');
-  return t('anim.step.value', { per5: r1(s.per5), stride: r1(s.stride) });
+  const v = t('anim.step.value', { per5: r1(s.per5), stride: r1(s.stride) });
+  return s.peak ? `${v} ${t('anim.step.peak')}` : v;
 }
 
 /** Readout "Set 3 · count 5/16" (or "Set 3 · hold 2/4", "Set 1 · start"). */

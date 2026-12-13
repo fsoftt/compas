@@ -141,4 +141,60 @@ describe('history', () => {
     expect(p.performers[0]).toMatchObject({ label: 'T1', color: '#f00' });
     expect(p.sections[0].prefix).toBe('T');
   });
+  describe('curved paths follow their ends', () => {
+    /** Performer a: set 1 (0,0) -> set 2 (10,0) curved via (4,3) -> set 3 (10,10) curved via (14,4). */
+    const curved = () => {
+      const p = createProject('c', defaultVenue('stage'));
+      p.performers = [pf('a', 'T1')];
+      p.sets = [newSet('S1'), newSet('S2'), newSet('S3')];
+      p.sets[0].positions.a = { x: 0, y: 0 };
+      p.sets[1].positions.a = { x: 10, y: 0, path: 'curve', ctrl: { x: 4, y: 3 } };
+      p.sets[2].positions.a = { x: 10, y: 10, path: 'curve', ctrl: { x: 14, y: 4 } };
+      return p;
+    };
+    const mv = (p: Project, i: number, to: { x: number; y: number }, key?: string) =>
+      movePerformers(p.sets[i].id, [{ id: 'a', from: { ...p.sets[i].positions.a }, to }], 'move', key);
+    it("moving the destination dot carries its incoming control point and the next set's start", () => {
+      const p = curved();
+      const h = new History<Project>();
+      h.exec(p, mv(p, 1, { x: 20, y: 0 }));
+      // incoming: segment twice as long, same bow shape
+      expect(p.sets[1].positions.a.ctrl!.x).toBeCloseTo(8);
+      expect(p.sets[1].positions.a.ctrl!.y).toBeCloseTo(6);
+      // outgoing: set 3 now starts at (20,0), the bow keeps its place relative to (20,0) -> (10,10)
+      const o = p.sets[2].positions.a.ctrl!;
+      expect(o.x).toBeCloseTo(20);
+      expect(o.y).toBeCloseTo(8);
+      h.undo(p);
+      expect(p.sets[1].positions.a).toEqual({ x: 10, y: 0, path: 'curve', ctrl: { x: 4, y: 3 } });
+      expect(p.sets[2].positions.a).toEqual({ x: 10, y: 10, path: 'curve', ctrl: { x: 14, y: 4 } });
+      h.redo(p);
+      expect(p.sets[1].positions.a.ctrl!.x).toBeCloseTo(8);
+    });
+    it('straight paths gain no control point and the first set has nothing to follow', () => {
+      const p = curved();
+      delete p.sets[1].positions.a.ctrl;
+      delete p.sets[1].positions.a.path;
+      const h = new History<Project>();
+      h.exec(p, mv(p, 1, { x: 12, y: 3 }));
+      expect(p.sets[1].positions.a.ctrl).toBeUndefined();
+      h.exec(p, mv(p, 0, { x: 2, y: 2 }));
+      expect(p.sets[0].positions.a).toEqual({ x: 2, y: 2 });
+    });
+    it('merged nudges undo back to the original control points', () => {
+      const p = curved();
+      const h = new History<Project>();
+      h.exec(p, mv(p, 1, { x: 11, y: 0 }, 'nudge'), 1000);
+      h.exec(p, mv(p, 1, { x: 12, y: 0 }, 'nudge'), 1100);
+      h.exec(p, mv(p, 1, { x: 13, y: 0 }, 'nudge'), 1200);
+      expect(h.size).toBe(1);
+      expect(p.sets[1].positions.a.ctrl!.x).toBeCloseTo(4 * 1.3);
+      h.undo(p);
+      expect(p.sets[1].positions.a).toEqual({ x: 10, y: 0, path: 'curve', ctrl: { x: 4, y: 3 } });
+      expect(p.sets[2].positions.a.ctrl).toEqual({ x: 14, y: 4 });
+      h.redo(p);
+      expect(p.sets[1].positions.a.x).toBe(13);
+      expect(p.sets[1].positions.a.ctrl!.x).toBeCloseTo(4 * 1.3);
+    });
+  });
 });

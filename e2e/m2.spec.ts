@@ -519,3 +519,163 @@ test.describe('real touch (mobile)', () => {
     expect(cv.height).toBeGreaterThan(vp.height * 0.4); // the canvas keeps most of the screen
   });
 });
+
+// ---- QA fixes -----------------------------------------------------------------------------
+
+/** Control point after the segment a-b became a2-b2, keeping its place relative to the segment (complex ratio). */
+function follow(c: Pt, a: Pt, b: Pt, a2: Pt, b2: Pt): Pt {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const d2 = dx * dx + dy * dy;
+  const zx = ((c.x - a.x) * dx + (c.y - a.y) * dy) / d2;
+  const zy = ((c.y - a.y) * dx - (c.x - a.x) * dy) / d2;
+  const ex = b2.x - a2.x;
+  const ey = b2.y - a2.y;
+  return { x: a2.x + zx * ex - zy * ey, y: a2.y + zx * ey + zy * ex };
+}
+
+test.describe('curves follow their dots', () => {
+  test('dragging the destination or the origin dot, a group rotation and undo keep the bow', async ({
+    page,
+  }) => {
+    const { ids, id } = await twoSets(page);
+    await page.getByTestId('set-chip').nth(1).click();
+    await select(page, [id]);
+    await page.getByTestId('open-path').click();
+    await page.getByTestId('path-curve').click();
+    await page.getByTestId('sheet-close').click();
+    let s = await state(page);
+    const c0 = s.sets[1].positions[id].ctrl!;
+    const a = s.sets[0].positions[id];
+    const b0 = s.sets[1].positions[id];
+
+    // 1) drag the destination dot
+    const from = await toPage(page, b0);
+    await drag(page, from, await toPage(page, { x: b0.x - 6, y: b0.y + 5 }));
+    s = await state(page);
+    const b1 = s.sets[1].positions[id];
+    expect(near(b1, b0, 0.5)).toBe(false);
+    const want1 = follow(c0, a, b0, a, b1);
+    const c1 = s.sets[1].positions[id].ctrl!;
+    expect(near(c1, want1, 1e-6)).toBe(true);
+    expect(near(c1, c0, 0.5)).toBe(false);
+
+    // 2) rotate the whole group in set 2: the curve of `id` follows its end
+    await select(page, ids);
+    await page.getByTestId('open-transform').click();
+    await page.getByTestId('rot-plus').click();
+    await page.getByTestId('sheet-close').click();
+    s = await state(page);
+    const b2 = s.sets[1].positions[id];
+    expect(near(b2, b1, 0.5)).toBe(false);
+    expect(near(s.sets[1].positions[id].ctrl!, follow(c1, a, b1, a, b2), 1e-6)).toBe(true);
+
+    // 3) undo the rotation, then the drag: the original control point is back exactly
+    await page.getByTestId('undo').click();
+    s = await state(page);
+    expect(s.sets[1].positions[id].ctrl).toEqual(c1);
+    await page.getByTestId('undo').click();
+    s = await state(page);
+    expect(s.sets[1].positions[id].ctrl).toEqual(c0);
+    await page.getByTestId('redo').click();
+    await page.getByTestId('redo').click();
+    s = await state(page);
+    expect(near(s.sets[1].positions[id].ctrl!, follow(c1, a, b1, a, b2), 1e-6)).toBe(true);
+
+    // 4) moving the origin dot (set 1) bends the path into set 2 along with it
+    await page.getByTestId('set-chip').first().click();
+    const ca = s.sets[1].positions[id].ctrl!;
+    const aPage = await toPage(page, a);
+    await drag(page, aPage, await toPage(page, { x: a.x + 4, y: a.y - 5 }));
+    s = await state(page);
+    const a2 = s.sets[0].positions[id];
+    expect(near(a2, a, 0.5)).toBe(false);
+    expect(near(s.sets[1].positions[id].ctrl!, follow(ca, a, b2, a2, b2), 1e-6)).toBe(true);
+    await page.getByTestId('undo').click();
+    expect((await state(page)).sets[1].positions[id].ctrl).toEqual(ca);
+  });
+
+  test('the dashed preview follows while dragging (handle stays attached)', async ({ page }) => {
+    const { id } = await twoSets(page);
+    await page.getByTestId('set-chip').nth(1).click();
+    await select(page, [id]);
+    await page.getByTestId('open-path').click();
+    await page.getByTestId('path-curve').click();
+    await page.getByTestId('sheet-close').click();
+    const s = await state(page);
+    const b = s.sets[1].positions[id];
+    const from = await toPage(page, b);
+    const to = await toPage(page, { x: b.x + 5, y: b.y + 5 });
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 6 });
+    // mid-drag nothing is committed: the stored control point is still the old one
+    expect((await state(page)).sets[1].positions[id].ctrl).toEqual(s.sets[1].positions[id].ctrl);
+    await page.mouse.up();
+    expect((await state(page)).sets[1].positions[id].ctrl).not.toEqual(s.sets[1].positions[id].ctrl);
+  });
+});
+
+test.describe('curve handles on big selections', () => {
+  test('at most 8 handles are shown, with a hint, and fewer selected shows them all', async ({ page }) => {
+    await openProject(page, 'field');
+    await addPerformers(page, 12);
+    await page.getByTestId('set-add').click();
+    await page.keyboard.press('Escape');
+    const s0 = await state(page);
+    const ids = s0.performers.map((p) => p.id);
+    // move the whole group in set 2 so every path has length (a nudge moves the selection)
+    await select(page, ids);
+    await page.getByTestId('open-transform').click();
+    await page.getByTestId('rot-plus').click();
+    await page.getByTestId('sheet-close').click();
+    await select(page, ids);
+    await page.getByTestId('open-path').click();
+    await page.getByTestId('path-curve').click();
+    expect((await state(page)).sets[1].positions[ids[0]].path).toBe('curve');
+    expect(await ctrlHandles(page)).toHaveLength(8);
+    await expect(page.getByTestId('path-handles-cap')).toBeVisible();
+    await select(page, ids.slice(0, 3));
+    expect(await ctrlHandles(page)).toHaveLength(3);
+    await expect(page.getByTestId('path-handles-cap')).toHaveCount(0);
+  });
+});
+
+test.describe('step size with easing', () => {
+  test('easing judges the peak stride: 16 steps in 16 counts is fine until the ease is on', async ({
+    page,
+  }) => {
+    const { id, a } = await twoSets(page);
+    await page.getByTestId('set-chip').nth(1).click();
+    await select(page, [id]);
+    // exactly 16 steps in the 16 counts of set 2
+    const b = (await state(page)).positions[id];
+    await drag(page, await toPage(page, b), await toPage(page, { x: a.x + 16, y: a.y }));
+    const moved = (await state(page)).positions[id];
+    expect(Math.hypot(moved.x - a.x, moved.y - a.y)).toBeCloseTo(16, 1);
+    await page.getByTestId('open-path').click();
+    await expect(page.getByTestId('path-summary')).not.toHaveClass(/warn/);
+    await showOpts(page);
+    await page.getByTestId('easing-ease').click();
+    await expect(page.getByTestId('path-summary')).toHaveClass(/warn/);
+    await expect(page.getByTestId('path-step')).toContainText('máximo');
+    await page.getByTestId('easing-none').click();
+    await expect(page.getByTestId('path-summary')).not.toHaveClass(/warn/);
+  });
+});
+
+test.describe('phone landscape', () => {
+  test.skip(({ isMobile }) => !isMobile, 'phone only');
+  test('the canvas keeps its height and the options sit in a popover', async ({ page }) => {
+    await twoSets(page);
+    await page.setViewportSize({ width: 915, height: 412 });
+    await expect(page.getByTestId('anim-options')).toBeVisible();
+    await expect(page.getByTestId('tempo')).toBeHidden();
+    const cv = (await page.getByTestId('venue-canvas').boundingBox())!;
+    expect(cv.height).toBeGreaterThan(180);
+    await page.getByTestId('anim-options').click();
+    await expect(page.getByTestId('tempo')).toBeVisible();
+    const o = (await page.getByTestId('anim-opts').boundingBox())!;
+    expect(o.x + o.width).toBeLessThanOrEqual(915);
+  });
+});

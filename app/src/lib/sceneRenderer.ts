@@ -1,7 +1,7 @@
 import type { Pt, Rect } from './geometry';
 import { selectionHandles } from './hit';
-import { stepInfo, type StepLevel } from './animation';
-import type { DrillSet, Performer, SetPosition } from './model';
+import { followCtrl, stepInfo, type StepLevel } from './animation';
+import type { DrillSet, Easing, Performer, SetPosition } from './model';
 import { worldToScreen, type View } from './viewport';
 
 /** World size of a dot: ~0.75 step across. */
@@ -23,6 +23,8 @@ export interface SceneInput {
   selection: ReadonlySet<string>;
   /** Positions that override the set's while dragging (live preview). */
   override?: Record<string, Pt> | null;
+  /** Project easing: step size is judged at the peak stride when easing is on. */
+  easing?: Easing;
   showGhost: boolean;
   showPaths: boolean;
   selBox: Rect | null;
@@ -61,6 +63,15 @@ export function drawScene(
   const rpx = dotRadiusPx(view);
   const S = (p: Pt) => worldToScreen(view, p.x, p.y);
   const pos = (id: string): Pt | undefined => inp.override?.[id] ?? inp.set.positions[id];
+  /** Control point of a curved path into this set, following a dot that is being dragged (live preview). */
+  const liveCtrl = (id: string, stored: Pt): Pt => {
+    const o = inp.ctrlOverride?.[id];
+    if (o) return o;
+    const drag = inp.anim ? undefined : inp.override?.[id];
+    const a = inp.prevSet?.positions[id];
+    const base = inp.set.positions[id];
+    return drag && a && base ? followCtrl(stored, a, base, a, drag) : stored;
+  };
 
   // paths into this set (coloured by step size) and ghosts of the previous set
   if (inp.prevSet && (inp.showGhost || inp.showPaths)) {
@@ -74,13 +85,13 @@ export function drawScene(
         x: drag?.x ?? base.x,
         y: drag?.y ?? base.y,
         path: ctrlO ? 'curve' : base.path,
-        ctrl: ctrlO ?? base.ctrl,
+        ctrl: base.path === 'curve' && base.ctrl ? liveCtrl(pf.id, base.ctrl) : ctrlO,
       };
       const sa = S(a);
       const curved = b.path === 'curve' && b.ctrl;
       if (inp.showPaths && (a.x !== b.x || a.y !== b.y || curved)) {
         const sb = S(b);
-        const info = stepInfo(a, b, inp.set.counts);
+        const info = stepInfo(a, b, inp.set.counts, undefined, inp.easing);
         const strong = inp.selection.has(pf.id) || info.level === 'over';
         const trace = () => {
           ctx.beginPath();
@@ -206,7 +217,7 @@ export function drawScene(
     for (const h of inp.ctrlHandles) {
       const a = inp.prevSet.positions[h.id];
       const b = pos(h.id);
-      const c = S(inp.ctrlOverride?.[h.id] ?? h.pt);
+      const c = S(liveCtrl(h.id, h.pt));
       if (a && b) {
         ctx.strokeStyle = pal.accent;
         ctx.globalAlpha = 0.5;
