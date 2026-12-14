@@ -31,4 +31,18 @@ describe('shape targets', () => {
       expect(p.y).toBeLessThanOrEqual(20);
     }
   });
+
+  it('a tight shape never puts two performers on the same cell', async () => {
+    const { defaultShape, shapeTargets } = await import('./shapeTool');
+    const s = defaultShape('line', { x: 30, y: 20 }, 12, 0.3); // 12 points over 3.3 steps: snapping would merge them
+    for (const mode of ['step', 'half'] as const) {
+      const pts = shapeTargets(s, 12, mode, 60, 40);
+      expect(new Set(pts.map((p) => `${p.x},${p.y}`)).size).toBe(12);
+      for (const p of pts) expect(p.x >= 0 && p.x <= 60 && p.y >= 0 && p.y <= 40).toBe(true);
+    }
+    const corner = defaultShape('line', { x: 0, y: 0 }, 9, 0.2);
+    const c = shapeTargets(corner, 9, 'step', 60, 40);
+    expect(new Set(c.map((p) => `${p.x},${p.y}`)).size).toBe(9);
+    expect(c.every((p) => p.x >= 0 && p.y >= 0)).toBe(true);
+  });
 });

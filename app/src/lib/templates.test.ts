@@ -50,6 +50,19 @@ describe('template library', () => {
       }
     }
   });
+  it('never puts two performers on the same spot (a stroke that ends where it began is a loop)', () => {
+    for (const t of [...builtinTemplates(), textTemplate('2026')!, textTemplate('NGL')!]) {
+      for (const n of [12, 30, 48]) {
+        const pts = templatePoints(t, n, false);
+        let min = Infinity;
+        for (let i = 0; i < pts.length; i++)
+          for (let j = i + 1; j < pts.length; j++)
+            min = Math.min(min, Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y));
+        expect(min, `${t.id} n=${n}`).toBeGreaterThan(0.002);
+      }
+    }
+  });
+
   it('normalises to width 1 centred on the origin', () => {
     for (const id of ['star', 'glyph:A', 'glyph:H', 'heart']) {
       const t = templateById(id)!;

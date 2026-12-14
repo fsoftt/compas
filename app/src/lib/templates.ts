@@ -86,16 +86,33 @@ export function distributeAlong(strokes: Stroke[], n: number): Pt[] {
     }
   }
   const out: Pt[] = [];
+  const spots: { x: (typeof live)[number]; at: number }[] = [];
   live.forEach((x, i) => {
     const k = counts[i];
     if (k <= 0) return;
     if (k === 1) {
-      out.push(pointAlong(x.s, x.len / 2));
+      spots.push({ x, at: x.len / 2 });
       return;
     }
-    for (let j = 0; j < k; j++)
-      out.push(pointAlong(x.s, x.s.closed ? (x.len * j) / k : (x.len * j) / (k - 1)));
+    for (let j = 0; j < k; j++) spots.push({ x, at: x.s.closed ? (x.len * j) / k : (x.len * j) / (k - 1) });
   });
+  // strokes that cross or touch (X, 4, 8...) can land two performers on the same spot: slide the later one along its stroke
+  const near = (n > 1 ? total / Math.max(1, n - open) : total) * 0.5;
+  const clear = (p: Pt) => out.reduce((m, q) => Math.min(m, dist(p, q)), Infinity);
+  for (const sp of spots) {
+    let p = pointAlong(sp.x.s, sp.at);
+    if (clear(p) < near) {
+      let best = { p, c: clear(p) };
+      for (const dAt of [near, -near, near * 2, -near * 2]) {
+        const at = sp.x.s.closed ? (sp.at + dAt + sp.x.len) % sp.x.len : Math.min(sp.x.len, Math.max(0, sp.at + dAt));
+        const q = pointAlong(sp.x.s, at);
+        const c = clear(q);
+        if (c > best.c) best = { p: q, c };
+      }
+      p = best.p;
+    }
+    out.push(p);
+  }
   return out;
 }
 
@@ -435,6 +452,8 @@ const toStrokes = (g: G, dx: number): Stroke[] =>
       const p = { x: x + dx, y };
       if (!pts.length || dist(pts[pts.length - 1], p) > 1e-6) pts.push(p);
     }
+    // a stroke that ends where it began is a loop: one performer there, not two on the same spot
+    if (!closed && pts.length > 2 && dist(pts[0], pts[pts.length - 1]) < 1e-6) return { pts: pts.slice(0, -1), closed: true };
     return { pts, closed };
   });
 

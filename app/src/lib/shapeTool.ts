@@ -1,6 +1,6 @@
 import { dist, type Pt } from './geometry';
 import type { SnapMode } from './model';
-import { clampPoint, snapPoint } from './snap';
+import { clampPoint, snapPoint, snapSize } from './snap';
 import { placeTemplate, suggestWidth, templatePoints, type Template } from './templates';
 import {
   arcShape,
@@ -164,7 +164,51 @@ export function setSpacing(s: ShapeState, spacing: number, n: number): ShapeStat
   }
 }
 
+/**
+ * Snapping can drop two points of a tight shape on the same grid cell: the later one moves to the nearest free
+ * cell inside the venue (nearest to where the shape wanted it), so nobody ends up exactly on top of someone else.
+ */
+function separate(raw: Pt[], snapped: Pt[], g: number, w: number, h: number): Pt[] {
+  const key = (x: number, y: number) => `${Math.round(x / g)},${Math.round(y / g)}`;
+  const taken = new Set<string>();
+  const maxX = Math.floor(w / g + 1e-9);
+  const maxY = Math.floor(h / g + 1e-9);
+  const room = (maxX + 1) * (maxY + 1);
+  return snapped.map((p, i) => {
+    const k = key(p.x, p.y);
+    if (!taken.has(k) || taken.size >= room) {
+      taken.add(k);
+      return p;
+    }
+    const cx = Math.round(p.x / g);
+    const cy = Math.round(p.y / g);
+    let best: Pt | null = null;
+    let bestD = Infinity;
+    for (let r = 1; r <= Math.max(maxX, maxY) && (!best || r <= Math.ceil(Math.sqrt(2) * bestD / g) + 1); r++) {
+      for (let dx = -r; dx <= r; dx++) {
+        for (let dy = -r; dy <= r; dy++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const x = cx + dx;
+          const y = cy + dy;
+          if (x < 0 || y < 0 || x > maxX || y > maxY || taken.has(`${x},${y}`)) continue;
+          const d = Math.hypot(x * g - raw[i].x, y * g - raw[i].y);
+          if (d < bestD) {
+            bestD = d;
+            best = { x: x * g, y: y * g };
+          }
+        }
+      }
+    }
+    const q = best ?? p;
+    taken.add(key(q.x, q.y));
+    return q;
+  });
+}
+
 /** Shape positions as they will be applied: snapped to the grid when snap is on and kept inside the venue. */
 export function shapeTargets(s: ShapeState, n: number, snap: SnapMode, w: number, h: number): Pt[] {
-  return shapePoints(s, n).map((p) => clampPoint(snapPoint(p, snap), w, h));
+  const raw = shapePoints(s, n);
+  const snapped = raw.map((p) => clampPoint(snapPoint(p, snap), w, h));
+  const g = snapSize(snap);
+  return g ? separate(raw, snapped, g, w, h) : snapped;
 }
