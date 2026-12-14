@@ -56,16 +56,17 @@ describe('share codec', () => {
       { startMeasure: 12, bpm: 80, beatsPerMeasure: 4 },
     ];
     p.sets[0].startMeasure = 3;
-    p.sets[2].anchorMeasure = 7;
-    p.sets[5].anchorMeasure = 20;
+    p.sets[2].anchorMeasure = 12;
+    p.sets[5].anchorMeasure = 28;
     p.sets[3].hold = 5;
     // what the editor stores after reconcileAnchors
     const plan = planAnchors(p.sets, compileTempo(p.music!, 3));
+    expect(plan.broken.some(Boolean)).toBe(false);
     plan.counts.forEach((c, i) => i > 0 && (p.sets[i].counts = c));
     const q = decodeShare(encodeShare(p)).project;
     expect(q.sets.map((s) => s.counts)).toEqual(p.sets.map((s) => (s === p.sets[0] ? 16 : s.counts)));
-    expect(q.sets[2].anchorMeasure).toBe(7);
-    expect(q.sets[5].anchorMeasure).toBe(20);
+    expect(q.sets[2].anchorMeasure).toBe(12);
+    expect(q.sets[5].anchorMeasure).toBe(28);
     expect(q.sets[1].anchorMeasure).toBeUndefined();
     expect(measureLabels(q)).toEqual(measureLabels(p));
     const tp = buildTimeline(p.sets);

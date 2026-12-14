@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type CDPSession, type Page } from '@playwright/test';
 import { addPerformers, moveTo, openProject, state } from './helpers';
+import { WAV, setup } from './music';
 
 // WebGL in headless Chromium goes through SwiftShader (software); the fps numbers below are rough.
 test.use({
@@ -342,6 +343,51 @@ test.describe('3D view', () => {
     await page.waitForTimeout(900);
     const b = await v3(page);
     expect(b.pos).toEqual(a.pos);
+  });
+
+  test('viewer music: wrong file warns, right file syncs and is remembered for the next visit', async ({
+    page,
+    browser,
+  }) => {
+    await setup(page, 24); // street show with the click track loaded
+    const link = await shareLink(page);
+    const ctx = await freshContext(browser, page);
+    const v = await ctx.newPage();
+    await v.goto(link);
+    await v.getByTestId('viewer-who-skip').click();
+    await expect(v.getByTestId('viewer-music-hint')).toContainText('click-120.wav');
+    // a 2 s silent WAV that is clearly not the song
+    const n = 2 * 8000;
+    const wavBuf = Buffer.alloc(44 + n * 2);
+    wavBuf.write('RIFF', 0);
+    wavBuf.writeUInt32LE(36 + n * 2, 4);
+    wavBuf.write('WAVEfmt ', 8);
+    wavBuf.writeUInt32LE(16, 16);
+    wavBuf.writeUInt16LE(1, 20);
+    wavBuf.writeUInt16LE(1, 22);
+    wavBuf.writeUInt32LE(8000, 24);
+    wavBuf.writeUInt32LE(16000, 28);
+    wavBuf.writeUInt16LE(2, 32);
+    wavBuf.writeUInt16LE(16, 34);
+    wavBuf.write('data', 36);
+    wavBuf.writeUInt32LE(n * 2, 40);
+    await v
+      .getByTestId('viewer-music-input')
+      .setInputFiles({ name: 'otra.wav', mimeType: 'audio/wav', buffer: wavBuf });
+    await expect(v.getByTestId('viewer-music-note')).toContainText('click-120.wav');
+    await v.getByTestId('viewer-music-note').getByRole('button').click(); // remove
+    await v.getByTestId('viewer-music-input').setInputFiles(WAV);
+    await expect(v.getByTestId('viewer-music-note')).toContainText(/Music loaded|Música cargada/);
+    await expect(v.getByTestId('viewer-music-note')).not.toContainText('click-120.wav');
+    // next visit: the file is back without picking it again
+    await v.reload();
+    await v
+      .getByTestId('viewer-who-skip')
+      .click({ timeout: 2000 })
+      .catch(() => {});
+    await expect(v.getByTestId('viewer-music-note')).toBeVisible();
+    await expect(v.getByTestId('viewer-music-hint')).toHaveCount(0);
+    await ctx.close();
   });
 
   test('viewer: 3D opens from the shared link', async ({ page, browser }) => {

@@ -284,7 +284,9 @@ export function decodeShare(data: string): SharedShow {
       name: text(row[2], 100) || `Set ${i + 1}`,
       counts: i === 0 ? 16 : posInt(row[0], 999, 16),
       hold: posInt(row[1], 999, 0),
-      ...(i > 0 && typeof row[3] === 'number' && row[3] >= 1 ? { anchorMeasure: posInt(row[3], 9999, 1) } : {}),
+      ...(i > 0 && typeof row[3] === 'number' && row[3] >= 1
+        ? { anchorMeasure: posInt(row[3], 9999, 1) }
+        : {}),
       ...(i === 0 && typeof h.sm === 'number' && h.sm > 1 ? { startMeasure: posInt(h.sm, 9999, 1) } : {}),
       positions: {} as Project['sets'][number]['positions'],
     };

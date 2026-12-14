@@ -13,6 +13,7 @@
   import { go } from '../lib/router.svelte';
   import { settings, t } from '../lib/settings.svelte';
   import { saveProject } from '../lib/storage';
+  import { deleteFile, readFile, writeFile } from '../lib/opfs';
   import { focusTrap } from '../lib/focusTrap';
   import type { SharedShow } from '../lib/shareCodec';
   import { showKey } from '../lib/shareLink';
@@ -66,6 +67,7 @@
       st.flushNow = () => {};
       store = st;
       show = s;
+      void restoreMusic();
       const ids = new Set(s.project.performers.map((p) => p.id));
       let saved = '';
       try {
@@ -201,7 +203,44 @@
   }
 
   // ---- music from a local file ---------------------------------------------------------------------
-  async function loadMusic(file: File | undefined) {
+  // The last music file picked is kept on this device (one slot, so storage stays small) and comes back
+  // by itself the next time the same show is opened.
+  const AUDIO_FILE = 'viewer-audio';
+  const AUDIO_META = 'compas.viewer.audio';
+  async function rememberMusic(file: File) {
+    try {
+      await writeFile(AUDIO_FILE, file);
+      localStorage.setItem(AUDIO_META, JSON.stringify({ key: storeKey, name: file.name, type: file.type }));
+    } catch {
+      /* no storage: the file just has to be picked again */
+    }
+  }
+  async function forgetMusic() {
+    try {
+      const m = JSON.parse(localStorage.getItem(AUDIO_META) ?? 'null') as { key?: string } | null;
+      if (m?.key !== storeKey) return;
+      localStorage.removeItem(AUDIO_META);
+      await deleteFile(AUDIO_FILE);
+    } catch {
+      /* nothing to forget */
+    }
+  }
+  async function restoreMusic() {
+    try {
+      const m = JSON.parse(localStorage.getItem(AUDIO_META) ?? 'null') as {
+        key?: string;
+        name?: string;
+        type?: string;
+      } | null;
+      if (m?.key !== storeKey || !m.name) return;
+      const blob = await readFile(AUDIO_FILE);
+      if (blob && !musicOn) await loadMusic(new File([blob], m.name, { type: m.type ?? blob.type }), true);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function loadMusic(file: File | undefined, restoring = false) {
     if (!file || !store || !show) return;
     musicNote = '';
     const check = checkAudioFile(file, (m) => document.createElement('audio').canPlayType(m) !== '');
@@ -220,14 +259,16 @@
     const hint = show.audioHint;
     const sameName = !!hint && hint.name.toLowerCase() === file.name.toLowerCase();
     const sameLen = !!hint && hint.duration > 0 && Math.abs(engine.duration - hint.duration) < 1.5;
-    musicNote =
-      !hint || sameName || sameLen ? t('viewer.music.ok') : t('viewer.music.mismatch', { name: hint.name });
+    const fits = !hint || sameName || sameLen;
+    musicNote = fits ? t('viewer.music.ok') : t('viewer.music.mismatch', { name: hint.name });
+    if (fits && !restoring) void rememberMusic(file);
   }
   function unloadMusic() {
     engine.unload();
     if (store) store.audioReady = false;
     musicOn = false;
     musicNote = '';
+    void forgetMusic();
   }
 
   // ---- save a copy -------------------------------------------------------------------------------------
