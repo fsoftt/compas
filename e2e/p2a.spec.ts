@@ -480,7 +480,14 @@ test.describe('QA regressions', () => {
           set(2, 16, { x: 60, y: 10 }, { x: 40, y: 20 }),
         ],
         music: { offset: 0, countUnit: 1, segments: [{ startMeasure: 1, bpm: 120, beatsPerMeasure: 4 }] },
-        settings: { showGrid: true, snap: 'step', showGhost: true, showPaths: true, tempo: 120, easing: 'none' },
+        settings: {
+          showGrid: true,
+          snap: 'step',
+          showGhost: true,
+          showPaths: true,
+          tempo: 120,
+          easing: 'none',
+        },
       };
       await new Promise<void>((resolve, reject) => {
         const req = indexedDB.open('compas');
@@ -557,12 +564,17 @@ test.describe('QA regressions', () => {
     await page.waitForTimeout(300);
     const sh = (await shape(page))!;
     expect(Math.hypot(sh.pts[1].x - sh.pts[0].x, sh.pts[1].y - sh.pts[0].y)).toBeCloseTo(22, 1);
-    expect((Math.atan2(sh.pts[1].y - sh.pts[0].y, sh.pts[1].x - sh.pts[0].x) * 180) / Math.PI).toBeCloseTo(30, 1);
+    expect((Math.atan2(sh.pts[1].y - sh.pts[0].y, sh.pts[1].x - sh.pts[0].x) * 180) / Math.PI).toBeCloseTo(
+      30,
+      1,
+    );
     // typing more letters redraws the word but keeps the place and rotation
     await page.getByTestId('tpl-text').fill('NGL 26');
     await expect.poll(async () => (await shape(page))?.tpl?.id).toBe('text:NGL 26');
     const sh2 = (await shape(page))!;
     expect(sh2.pts[0]).toEqual(sh.pts[0]);
-    expect((Math.atan2(sh2.pts[1].y - sh2.pts[0].y, sh2.pts[1].x - sh2.pts[0].x) * 180) / Math.PI).toBeCloseTo(30, 1);
+    expect(
+      (Math.atan2(sh2.pts[1].y - sh2.pts[0].y, sh2.pts[1].x - sh2.pts[0].x) * 180) / Math.PI,
+    ).toBeCloseTo(30, 1);
   });
 });

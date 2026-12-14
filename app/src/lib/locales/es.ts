@@ -14,6 +14,7 @@ export const es: Record<string, string> = {
   'view3d.close': 'Cerrar vista 3D',
   'view3d.who': 'Ver como',
   'view3d.hint': 'Un dedo gira, dos dedos acercan y mueven.',
+  'view3d.hint.mouse': 'Arrastra para girar, rueda para acercar, arrastra con el botón derecho para mover.',
   'share.open': 'Compartir por enlace',
   'share.title': 'Compartir por enlace',
   'share.intro':
@@ -24,7 +25,7 @@ export const es: Record<string, string> = {
   'share.link': 'Enlace',
   'share.length': 'Longitud del enlace: {n} caracteres',
   'share.long':
-    'Enlace muy largo: algunas apps (como WhatsApp) pueden cortarlo. Si no abre completo, comparte el archivo .compas desde Exportar.',
+    'Este enlace es largo (más de 4000 caracteres) y algunas apps cortan los enlaces largos. Desactiva "Incluir nombres" para acortarlo, o envía el archivo .compas desde Exportar.',
   'share.qr': 'Código QR',
   'share.qrTooLong': 'Este enlace es demasiado largo para un código QR legible.',
   'share.copy': 'Copiar enlace',
@@ -380,6 +381,7 @@ export const es: Record<string, string> = {
   'export.fileHelp':
     'Un archivo .compas con la coreografía (y la música) para guardarlo o pasarlo a otro teléfono.',
   'export.withAudio': 'Incluir la música',
+  'export.withTemplates': 'Incluir mis plantillas',
   'export.noAudio': 'Esta coreografía no tiene música',
   'export.json': 'Exportar JSON',
   'export.share': 'Compartir',
@@ -497,7 +499,8 @@ export const es: Record<string, string> = {
   'tpl.assign.minmax': 'Equilibrada (el recorrido más largo, el más corto)',
   'tpl.assign.sections': 'Mantener secciones juntas',
   'tpl.avoidCross': 'Evitar cruces de caminos',
-  'tpl.tight': 'Con este tamaño {n} intérpretes quedarían a menos de {d} pasos de otro. Haz la figura más ancha.',
+  'tpl.tight':
+    'Con este tamaño {n} intérpretes quedarían a menos de {d} pasos de otro. Haz la figura más ancha.',
   'tpl.apply': 'Aplicar',
   'tpl.applying': 'Calculando…',
   'tpl.cancel': 'Cancelar',

@@ -36,6 +36,19 @@ class Settings {
     localStorage.setItem('compas.lang', l);
     this.apply();
   }
+  /** True when the user picked a language in settings (it is only stored on an explicit choice). */
+  get langChosen(): boolean {
+    try {
+      return localStorage.getItem('compas.lang') !== null;
+    } catch {
+      return false;
+    }
+  }
+  /** Use a language for this session without remembering it (a link's language). */
+  useLang(l: Lang) {
+    this.lang = l;
+    this.apply();
+  }
   setRotateView(m: RotateMode) {
     this.rotateView = m;
     try {

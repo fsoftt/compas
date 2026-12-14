@@ -3,13 +3,14 @@ import { COMPAS_EXT, exportName, projectJson, type Unpacked } from './compasFile
 import { startJob, type Job } from './jobClient';
 import type { JobResult } from './jobs';
 import { newId, type Project } from './model';
-import { getProject, saveProject } from './storage';
+import { getProject, saveProject, templateStore, type StoredTemplate } from './storage';
 
 /** Zip the project (with or without its audio) in a worker. Cancellable via the returned job. */
 export async function exportCompas(
   project: Project,
   withAudio: boolean,
   onProgress?: (d: number, t: number) => void,
+  withTemplates = false,
 ): Promise<{ job: Job<{ bytes: Uint8Array }>; hasAudio: boolean }> {
   const m = project.music;
   let audio;
@@ -27,7 +28,12 @@ export async function exportCompas(
     delete out.music.audioId;
     delete out.music.audio;
   }
-  const job = startJob<{ bytes: Uint8Array }>({ kind: 'pack', project: out, audio }, onProgress, transfer);
+  const templates = withTemplates ? await templateStore.list() : undefined;
+  const job = startJob<{ bytes: Uint8Array }>(
+    { kind: 'pack', project: out, audio, templates },
+    onProgress,
+    transfer,
+  );
   return { job, hasAudio: !!audio };
 }
 
@@ -41,6 +47,25 @@ export async function parseImport(
   const job = startJob({ kind: 'unpack', bytes }, undefined, [bytes.buffer]);
   const res = (await job.promise) as { unpacked: Unpacked };
   return { unpacked: res.unpacked, existing: await getProject(res.unpacked.project.id), job };
+}
+
+/** Merge imported templates into the store; skips ids and names (case-insensitive) already there. Returns how many were added. */
+export async function mergeTemplates(list: StoredTemplate[] | undefined): Promise<number> {
+  if (!list?.length) return 0;
+  const have = await templateStore.list();
+  const ids = new Set(have.map((t) => t.id));
+  const names = new Set(have.map((t) => t.name.trim().toLowerCase()));
+  let added = 0;
+  for (const t of list) {
+    const n = t.name.trim().toLowerCase();
+    if (ids.has(t.id) || names.has(n)) continue;
+    if (have.length + added >= 500) break;
+    await templateStore.put(t);
+    ids.add(t.id);
+    names.add(n);
+    added++;
+  }
+  return added;
 }
 
 /** Store an imported project: 'replace' keeps its id (and drops the old audio), 'copy' gets a new id and name. */
@@ -76,6 +101,7 @@ export async function commitImport(
     delete music.audio;
   }
   const saved = await saveProject(p, p.updatedAt);
+  await mergeTemplates(u.templates);
   if (old?.music?.audioId && old.music.audioId !== music.audioId) await removeAudio(old.music.audioId);
   return saved;
 }

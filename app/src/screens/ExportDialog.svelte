@@ -29,6 +29,7 @@
   // svelte-ignore state_referenced_locally
   let sid = $state(project.sections[0]?.id ?? '');
   let paths = $state(true);
+  let withTemplates = $state(true);
   // svelte-ignore state_referenced_locally
   let withAudio = $state(!!project.music?.audioId);
   let progress = $state<{ done: number; total: number } | null>(null);
@@ -60,6 +61,7 @@
           $state.snapshot(project) as Project,
           withAudio,
           (done, total) => (progress = { done, total }),
+          withTemplates,
         );
         job = ex.job;
         blob = toBlob((await job.promise).bytes, 'application/x-compas+zip');
@@ -177,6 +179,10 @@
         />
         <span>{hasAudio ? t('export.withAudio') : t('export.noAudio')}</span>
       </label>
+      <label class="check">
+        <input type="checkbox" bind:checked={withTemplates} disabled={busy} data-testid="export-templates" />
+        <span>{t('export.withTemplates')}</span>
+      </label>
     {/if}
 
     {#if tab !== 'file'}
@@ -278,16 +284,6 @@
   .seg button.sel {
     border-color: var(--gold);
     color: var(--gold-text);
-  }
-  .check {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    min-height: 44px;
-  }
-  .check input {
-    width: 24px;
-    height: 24px;
   }
   select {
     min-height: 48px;

@@ -88,13 +88,17 @@ export function dronePose(f: Framing, t: number, drift = true): Pose {
   };
 }
 
-/** First person: eyes of a performer facing `yaw`. */
+/**
+ * First person: eyes of a performer facing `yaw`, looking slightly down at the ground `FOOT_LOOK_DIST` ahead
+ * (so the field fills the picture instead of the far wall of the stands).
+ */
+export const FOOT_LOOK_DIST = 7;
 export function footPose(at: Vec3, yaw: number, fov: number): Pose {
   const fx = Math.sin(yaw);
   const fz = Math.cos(yaw);
   return {
     pos: v3(at.x + fx * 0.18, EYE_HEIGHT, at.z + fz * 0.18),
-    look: v3(at.x + fx * 8, EYE_HEIGHT - 0.35, at.z + fz * 8),
+    look: v3(at.x + fx * FOOT_LOOK_DIST, 0, at.z + fz * FOOT_LOOK_DIST),
     fov: Math.max(fov, 65),
   };
 }

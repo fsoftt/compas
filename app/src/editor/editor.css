@@ -82,17 +82,6 @@
   border-color: var(--gold);
   color: var(--gold-text);
 }
-.editor-root .check {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 48px;
-}
-.editor-root .check input {
-  width: 24px;
-  height: 24px;
-  accent-color: var(--purple-strong);
-}
 .editor-root .list {
   list-style: none;
   margin: 0;
@@ -536,4 +525,8 @@
   font-weight: 700;
   line-height: 18px;
   text-align: center;
+}
+.editor-root .opts .check {
+  width: auto;
+  padding-right: 6px;
 }

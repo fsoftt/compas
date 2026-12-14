@@ -4,6 +4,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { PDFDocument } from 'pdf-lib';
 import { runJob } from './jobs';
 import { commitImport, duplicateProject } from './projectIO';
+import { templateStore } from './storage';
 import { _resetDb, getProject, listProjects, saveProject } from './storage';
 import { loadAudio, saveAudio } from './audioStore';
 import { createProject, defaultVenue, newSet, type Project } from './model';
@@ -81,5 +82,37 @@ describe('import commit and duplicate', () => {
     expect((await getProject(p.id))!.music!.audioId).toBe('audio-1');
     expect(d.sets).toEqual(p.sets);
     expect(await duplicateProject('nope', 'x')).toBeUndefined();
+  });
+});
+
+describe('templates travel with the file', () => {
+  const t = (id: string, name: string, createdAt = 1) => ({
+    id,
+    name,
+    points: [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+    ],
+    aspect: 2,
+    group: 'custom' as const,
+    createdAt,
+  });
+  it('export includes them and import merges without duplicates', async () => {
+    await templateStore.put(t('a', 'Flecha'));
+    await templateStore.put(t('b', 'Onda'));
+    const p = make();
+    // run the pack by hand (no worker in unit tests)
+    const z = await runJob({ kind: 'pack', project: p, templates: await templateStore.list() });
+    const u = await runJob({ kind: 'unpack', bytes: 'bytes' in z ? z.bytes : new Uint8Array() });
+    const unpacked = 'unpacked' in u ? u.unpacked : { project: p };
+    expect(unpacked.templates?.map((x) => x.id).sort()).toEqual(['a', 'b']);
+    // another device: has "flecha" under a different id, nothing else
+    await _resetDb();
+    globalThis.indexedDB = new IDBFactory();
+    await templateStore.put(t('z', 'flecha'));
+    await commitImport(unpacked, 'copy');
+    await commitImport(unpacked, 'copy');
+    const names = (await templateStore.list()).map((x) => x.name).sort();
+    expect(names).toEqual(['Onda', 'flecha']);
   });
 });

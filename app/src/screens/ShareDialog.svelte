@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Project } from '../lib/model';
-  import { t } from '../lib/settings.svelte';
+  import { settings, t } from '../lib/settings.svelte';
   import { focusTrap } from '../lib/focusTrap';
   import { QR_MAX_URL_LENGTH, SAFE_URL_LENGTH } from '../lib/shareLink';
   import type { QrShape } from '../lib/qr';
@@ -24,7 +24,7 @@
   // the codec (and fflate) load only when this dialog opens
   $effect(() => {
     const mine = ++seq;
-    const opts = { names };
+    const opts = { names, lang: settings.lang };
     const who = target;
     copied = false;
     error = '';
@@ -205,16 +205,6 @@
   }
   .ok {
     color: var(--gold-text);
-  }
-  .check {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    min-height: 44px;
-  }
-  .check input {
-    width: 24px;
-    height: 24px;
   }
   select,
   textarea {

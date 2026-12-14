@@ -142,7 +142,7 @@ export class Scene3D {
 
     // lights
     this.scene.add(
-      new HemisphereLight(night ? '#9a96c8' : '#e4efff', night ? '#1a1822' : '#55604a', night ? 1.0 : 1.5),
+      new HemisphereLight(night ? '#b4b0e0' : '#e4efff', night ? '#3a3752' : '#55604a', night ? 1.9 : 1.7),
     );
     const sun = new DirectionalLight(night ? '#ffe2b0' : '#fff6e5', night ? 2.0 : 2.4);
     sun.position.set(-30, 60, 40);
@@ -265,12 +265,12 @@ export class Scene3D {
       this.owned.push({ dispose: () => bld.dispose() });
       this.scene.add(bld);
     } else {
-      ground(Math.max(W, H) * 6, '#14131d');
+      ground(Math.max(W, H) * 6, '#1e1c2c');
       // raised platform, back wall and wings
       box(W + 2, 0.8, H + 2, '#2c2418', 0, -0.42, 0);
-      box(W + 2, 7, 0.6, '#262338', 0, 3.5, -(H / 2 + 0.7));
-      box(0.6, 7, H + 1, '#1f1c2e', -(W / 2 + 0.7), 3.5, 0);
-      box(0.6, 7, H + 1, '#1f1c2e', W / 2 + 0.7, 3.5, 0);
+      box(W + 2, 7, 0.6, '#34304a', 0, 3.5, -(H / 2 + 0.7));
+      box(0.6, 7, H + 1, '#2c2842', -(W / 2 + 0.7), 3.5, 0);
+      box(0.6, 7, H + 1, '#2c2842', W / 2 + 0.7, 3.5, 0);
     }
   }
 

@@ -156,6 +156,17 @@ describe('share codec', () => {
     expect(got.project.sets[1].name).toBe('Set 2');
   });
 
+  it('carries the director language, and old links without it still decode', () => {
+    const p = show(6, 2);
+    expect(decodeShare(encodeShare(p, { lang: 'en' })).lang).toBe('en');
+    expect(decodeShare(encodeShare(p, { lang: 'es', names: false })).lang).toBe('es');
+    expect(decodeShare(encodeShare(p)).lang).toBeUndefined();
+  });
+
+  it('warns about long links from 4000 characters', () => {
+    expect(SAFE_URL_LENGTH).toBe(4000);
+  });
+
   it('keeps URLs short: size report', () => {
     const base = 'https://fsoftt.github.io/compas/app/';
     const a = shareUrl(encodeShare(show(40, 10)), base).length;

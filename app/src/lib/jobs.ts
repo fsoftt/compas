@@ -1,4 +1,5 @@
 import { buildOverviewPdf, buildSheetsPdf, type PdfOptions } from './exportPdf';
+import type { StoredTemplate } from './storage';
 import { packCompas, unpackCompas, type AudioPayload, type Unpacked } from './compasFile';
 import type { Project } from './model';
 import type { SheetScope } from './sheets';
@@ -7,7 +8,7 @@ import type { SheetScope } from './sheets';
 export type JobRequest =
   | { kind: 'sheets'; project: Project; scope: SheetScope; opts: PdfOptions }
   | { kind: 'overview'; project: Project; opts: PdfOptions }
-  | { kind: 'pack'; project: Project; audio?: AudioPayload }
+  | { kind: 'pack'; project: Project; audio?: AudioPayload; templates?: StoredTemplate[] }
   | { kind: 'unpack'; bytes: Uint8Array };
 
 export type JobResult = { bytes: Uint8Array } | { unpacked: Unpacked };
@@ -24,7 +25,7 @@ export async function runJob(
     case 'overview':
       return { bytes: await buildOverviewPdf(req.project, req.opts, onProgress, cancel) };
     case 'pack':
-      return { bytes: packCompas(req.project, req.audio) };
+      return { bytes: packCompas(req.project, req.audio, req.templates) };
     case 'unpack':
       return { unpacked: unpackCompas(req.bytes) };
   }

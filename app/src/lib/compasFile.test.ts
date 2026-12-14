@@ -176,3 +176,56 @@ describe('hostile projects', () => {
     expect(p.performers[0].label.length).toBe(60);
   });
 });
+
+describe('templates.json', () => {
+  const tpl = (id: string, name: string) => ({
+    id,
+    name,
+    points: [
+      { x: 0, y: 0 },
+      { x: 1, y: 1 },
+    ],
+    aspect: 1,
+    group: 'custom' as const,
+    createdAt: 5,
+  });
+
+  it('round trips and is absent when there are none', () => {
+    const p = make();
+    expect(rt(packCompas(p)).templates).toBeUndefined();
+    const out = rt(packCompas(p, undefined, [tpl('t1', 'Mi forma')])).templates;
+    expect(out).toHaveLength(1);
+    expect(out![0]).toMatchObject({ id: 't1', name: 'Mi forma', group: 'custom' });
+  });
+
+  it('sanitizes: caps counts, clamps values, drops junk and a broken file never blocks the project', () => {
+    const p = make();
+    const many = Array.from({ length: 500 }, (_, i) => tpl(`t${i}`, 'x'));
+    const evil = {
+      id: 'e',
+      name: 'n'.repeat(500),
+      __proto__: { bad: 1 },
+      strokes: [
+        { pts: Array.from({ length: 5000 }, () => ({ x: 1e12, y: 'a' })) },
+        { pts: [{ x: 1, y: 2 }] },
+      ],
+      aspect: -3,
+      group: '<script>',
+    };
+    const junk = [1, null, { id: 5 }, evil, ...many];
+    const files = {
+      'project.json': strToU8(JSON.stringify({ format: FORMAT, version: SCHEMA_VERSION, project: p })),
+      'templates.json': strToU8(JSON.stringify({ templates: junk })),
+    };
+    const u = unpackCompas(zipSync(files));
+    expect(u.templates!.length).toBeLessThanOrEqual(200);
+    const e = u.templates!.find((t) => t.id === 'e')!;
+    expect(e.name.length).toBe(60);
+    expect(e.group).toBe('custom');
+    expect(e.aspect).toBe(1);
+    expect(e.strokes).toEqual([{ pts: [{ x: 1, y: 2 }] }]);
+    const bad = unpackCompas(zipSync({ ...files, 'templates.json': strToU8('{nope') }));
+    expect(bad.project.name).toBe(p.name);
+    expect(bad.templates).toBeUndefined();
+  });
+});

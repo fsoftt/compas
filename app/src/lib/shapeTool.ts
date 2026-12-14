@@ -184,7 +184,11 @@ function separate(raw: Pt[], snapped: Pt[], g: number, w: number, h: number): Pt
     const cy = Math.round(p.y / g);
     let best: Pt | null = null;
     let bestD = Infinity;
-    for (let r = 1; r <= Math.max(maxX, maxY) && (!best || r <= Math.ceil(Math.sqrt(2) * bestD / g) + 1); r++) {
+    for (
+      let r = 1;
+      r <= Math.max(maxX, maxY) && (!best || r <= Math.ceil((Math.sqrt(2) * bestD) / g) + 1);
+      r++
+    ) {
       for (let dx = -r; dx <= r; dx++) {
         for (let dy = -r; dy <= r; dy++) {
           if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;

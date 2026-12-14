@@ -184,16 +184,6 @@
     background: var(--bg);
     padding: 0 12px;
   }
-  .check {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 44px;
-  }
-  .check input {
-    width: 24px;
-    height: 24px;
-  }
   .btns {
     display: flex;
     gap: 8px;

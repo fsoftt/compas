@@ -16,6 +16,25 @@ const dict = {
     f5d: 'Exporta a PDF la posición de cada persona en cada set.',
     f6t: 'Offline, gratis, abierto',
     f6d: 'Tus datos se quedan en tu dispositivo. Sin cuentas. Licencia MIT.',
+    f7t: 'Revisión de choques',
+    f7d: 'Avisa de pasos demasiado largos, cruces y gente fuera del escenario, con arreglos sugeridos.',
+    f8t: 'Plantillas de formas',
+    f8d: 'Estrellas, corazones, letras, números y tus propias formaciones, con el recorrido mínimo.',
+    f9t: 'Enlace y vista 3D',
+    f9d: 'Comparte un enlace de solo ver con cada quien en su punto, y mira el show en 3D.',
+    galleryTitle: 'Mira cómo se ve',
+    g1a: 'Editor de coreografías sobre una cancha de fútbol con 36 integrantes formando una estrella',
+    g1c: 'Editor sobre cancha, con animación y línea de tiempo.',
+    g2a: 'Panel de plantillas de formas con un corazón sobre la cancha',
+    g2c: 'Plantillas de formas: corazón, estrella, letras y las tuyas.',
+    g3a: 'Panel de revisión con la lista de cruces entre integrantes',
+    g3c: 'Revisión de choques, pasos largos y gente fuera.',
+    g4a: 'Vista 3D desde un dron sobre la cancha con la banda en formación',
+    g4c: 'Vista 3D: tribuna, dron, a pie y cámara libre.',
+    g5a: 'Editor en un teléfono, con barra de herramientas y línea de tiempo abajo',
+    g5c: 'Pensado primero para el teléfono.',
+    g6a: 'Enlace compartido en un teléfono con un punto resaltado',
+    g6c: 'Enlace de solo ver: cada quien encuentra su punto.',
     startTitle: 'Cómo empezar',
     s1t: 'Crea',
     s1d: 'una coreografía: calle, cancha o tarima.',
@@ -37,7 +56,6 @@ const dict = {
     m4: 'Hojas PDF y archivos .compas',
     p2a: 'Detección de colisiones y plantillas de formas',
     p2b: 'Compartir por enlace (solo ver) y vista 3D',
-    t3d: 'Vista 3D: tribuna, dron, a pie y cámara libre.',
     license: 'Licencia MIT',
   },
   en: {
@@ -57,6 +75,25 @@ const dict = {
     f5d: "Export a PDF with each person's position in every set.",
     f6t: 'Offline, free, open',
     f6d: 'Your data stays on your device. No accounts. MIT license.',
+    f7t: 'Collision review',
+    f7d: 'Flags steps that are too long, crossings and people outside the stage, with suggested fixes.',
+    f8t: 'Shape templates',
+    f8d: 'Stars, hearts, letters, digits and your own formations, with the least walking.',
+    f9t: 'Share link and 3D view',
+    f9d: 'Share a view-only link where everyone finds their own dot, and watch the show in 3D.',
+    galleryTitle: 'See how it looks',
+    g1a: 'Drill editor on a football field with 36 performers forming a star',
+    g1c: 'Field editor, with animation and timeline.',
+    g2a: 'Shape templates panel with a heart on the field',
+    g2c: 'Shape templates: heart, star, letters and your own.',
+    g3a: 'Review panel listing crossings between performers',
+    g3c: 'Review of collisions, long steps and people outside.',
+    g4a: '3D drone view of the field with the band in formation',
+    g4c: '3D view: stands, drone, on foot and free camera.',
+    g5a: 'Editor on a phone, with the toolbar and timeline at the bottom',
+    g5c: 'Designed for the phone first.',
+    g6a: 'Shared link on a phone with one highlighted dot',
+    g6c: 'View-only link: everyone finds their own dot.',
     startTitle: 'How to start',
     s1t: 'Create',
     s1d: 'a drill: street, field or stage.',
@@ -78,7 +115,6 @@ const dict = {
     m4: 'PDF sheets and .compas files',
     p2a: 'Collision detection and shape templates',
     p2b: 'Share by link (view only) and 3D view',
-    t3d: '3D view: stands, drone, on foot and free camera.',
     license: 'MIT License',
   },
 };
@@ -107,6 +143,9 @@ function apply(lang) {
   document.querySelector('meta[name="description"]').content = dict[lang].tagline;
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     el.textContent = dict[lang][el.dataset.i18n];
+  });
+  document.querySelectorAll('[data-i18n-alt]').forEach((el) => {
+    el.alt = dict[lang][el.dataset.i18nAlt];
   });
   document.querySelectorAll('[data-i18n-html]').forEach((el) => {
     el.innerHTML = credit[lang];

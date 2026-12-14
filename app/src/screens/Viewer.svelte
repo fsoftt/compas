@@ -67,6 +67,7 @@
       st.flushNow = () => {};
       store = st;
       show = s;
+      if (s.lang && !settings.langChosen) settings.useLang(s.lang);
       void restoreMusic();
       const ids = new Set(s.project.performers.map((p) => p.id));
       let saved = '';
@@ -361,6 +362,14 @@
     </button>
     <h1 data-testid="viewer-title">{show?.project.name ?? ''}</h1>
     <span class="badge" data-testid="viewer-readonly">{t('viewer.readonly')}</span>
+    <button
+      class="btn lang"
+      aria-label={`${t('settings.language')}: ${settings.lang === 'es' ? 'English' : 'Español'}`}
+      onclick={() => settings.setLang(settings.lang === 'es' ? 'en' : 'es')}
+      data-testid="viewer-lang"
+    >
+      {settings.lang === 'es' ? 'EN' : 'ES'}
+    </button>
   </header>
 
   {#if failed}
@@ -554,6 +563,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .lang {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 10px;
+    font-weight: 700;
   }
   .badge {
     border: 1px solid var(--line);
