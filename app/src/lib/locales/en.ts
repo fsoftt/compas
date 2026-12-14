@@ -23,7 +23,7 @@ export const en: Record<string, string> = {
   'share.link': 'Link',
   'share.length': 'Link length: {n} characters',
   'share.long':
-    'Very long link: some apps (like WhatsApp) may cut it. If it does not open fully, share the .compas file from Export.',
+    'This link is long (over 4000 characters) and some apps cut long links. Turn off "Include names" to shorten it, or send the .compas file from Export instead.',
   'share.qr': 'QR code',
   'share.qrTooLong': 'This link is too long for a readable QR code.',
   'share.copy': 'Copy link',
@@ -493,7 +493,8 @@ export const en: Record<string, string> = {
   'tpl.assign.minmax': 'Balanced (shortest longest walk)',
   'tpl.assign.sections': 'Keep sections together',
   'tpl.avoidCross': 'Avoid crossing paths',
-  'tpl.tight': 'At this size {n} performers would end less than {d} steps from another. Make the shape wider.',
+  'tpl.tight':
+    'At this size {n} performers would end less than {d} steps from another. Make the shape wider.',
   'tpl.apply': 'Apply',
   'tpl.applying': 'Working…',
   'tpl.cancel': 'Cancel',

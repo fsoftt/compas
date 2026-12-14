@@ -205,7 +205,10 @@ describe('templates.json', () => {
       id: 'e',
       name: 'n'.repeat(500),
       __proto__: { bad: 1 },
-      strokes: [{ pts: Array.from({ length: 5000 }, () => ({ x: 1e12, y: 'a' })) }, { pts: [{ x: 1, y: 2 }] }],
+      strokes: [
+        { pts: Array.from({ length: 5000 }, () => ({ x: 1e12, y: 'a' })) },
+        { pts: [{ x: 1, y: 2 }] },
+      ],
       aspect: -3,
       group: '<script>',
     };

@@ -1,7 +1,7 @@
 // Tiny and dependency free: the router needs it in the main chunk.
 
 /** URL length above which some apps (WhatsApp, SMS) may cut a link. */
-export const SAFE_URL_LENGTH = 8000;
+export const SAFE_URL_LENGTH = 4000;
 /** URL length up to which a QR code is still easy to scan from a screen. */
 export const QR_MAX_URL_LENGTH = 1800;
 

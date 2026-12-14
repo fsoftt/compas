@@ -104,7 +104,9 @@ export function distributeAlong(strokes: Stroke[], n: number): Pt[] {
     if (clear(p) < near) {
       let best = { p, c: clear(p) };
       for (const dAt of [near, -near, near * 2, -near * 2]) {
-        const at = sp.x.s.closed ? (sp.at + dAt + sp.x.len) % sp.x.len : Math.min(sp.x.len, Math.max(0, sp.at + dAt));
+        const at = sp.x.s.closed
+          ? (sp.at + dAt + sp.x.len) % sp.x.len
+          : Math.min(sp.x.len, Math.max(0, sp.at + dAt));
         const q = pointAlong(sp.x.s, at);
         const c = clear(q);
         if (c > best.c) best = { p: q, c };
@@ -453,7 +455,8 @@ const toStrokes = (g: G, dx: number): Stroke[] =>
       if (!pts.length || dist(pts[pts.length - 1], p) > 1e-6) pts.push(p);
     }
     // a stroke that ends where it began is a loop: one performer there, not two on the same spot
-    if (!closed && pts.length > 2 && dist(pts[0], pts[pts.length - 1]) < 1e-6) return { pts: pts.slice(0, -1), closed: true };
+    if (!closed && pts.length > 2 && dist(pts[0], pts[pts.length - 1]) < 1e-6)
+      return { pts: pts.slice(0, -1), closed: true };
     return { pts, closed };
   });
 

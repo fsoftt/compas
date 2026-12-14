@@ -30,6 +30,8 @@ export class ShareError extends Error {
 export interface ShareOptions {
   /** Keep the show name, set names and performer labels (default true). Off: generic names. */
   names?: boolean;
+  /** The director's UI language: the viewer uses it unless the viewer picked one in settings. */
+  lang?: 'es' | 'en';
 }
 
 export interface SharedShow {
@@ -39,6 +41,8 @@ export interface SharedShow {
   audioHint?: { name: string; duration: number };
   /** The author left names out. */
   anonymous: boolean;
+  /** The director's language, when the link carries it (older links do not). */
+  lang?: 'es' | 'en';
 }
 
 // ---- base64url ---------------------------------------------------------------------------------
@@ -120,6 +124,8 @@ interface Header {
   e?: 1;
   /** names left out */
   x?: 1;
+  /** director's language */
+  l?: string;
 }
 
 function venueCode(v: Venue): VenueCode {
@@ -168,6 +174,7 @@ export function encodeShare(p: Project, opts: ShareOptions = {}): string {
   };
   if (names) h.n = p.name;
   else h.x = 1;
+  if (opts.lang === 'es' || opts.lang === 'en') h.l = opts.lang;
   if (p.sets[0]?.startMeasure && p.sets[0].startMeasure > 1) h.sm = p.sets[0].startMeasure;
   if (p.settings.easing === 'ease') h.e = 1;
   const k: NonNullable<Header['k']> = [];
@@ -352,7 +359,8 @@ export function decodeShare(data: string): SharedShow {
     Array.isArray(a) && typeof a[0] === 'string' && typeof a[1] === 'number' && Number.isFinite(a[1])
       ? { name: a[0].slice(0, 120), duration: Math.max(0, Math.min(1e5, a[1])) }
       : undefined;
-  return { project, audioHint, anonymous };
+  const lang = h.l === 'es' || h.l === 'en' ? h.l : undefined;
+  return { project, audioHint, anonymous, ...(lang ? { lang } : {}) };
 }
 
 export {
