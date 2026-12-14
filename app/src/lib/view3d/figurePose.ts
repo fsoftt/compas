@@ -208,3 +208,75 @@ export const HAT: Record<InstrumentId, 'shako' | 'none' | 'tiara' | 'busby'> = {
   drummajor: 'busby',
   generic: 'shako',
 };
+
+// ---- looks: skin and hair, picked from the performer id (variety only, no meaning) ---------------
+export const SKIN_TONES = ['#f2cfae', '#e0ac84', '#b9784f', '#7a4a32'] as const;
+export const HAIR_COLORS = ['#25190f', '#4a3220', '#8a5a2b', '#c9a24a'] as const;
+
+/** Small stable hash of a string (FNV-1a, 32 bit). */
+export function hashId(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  return (h ^ (h >>> 12)) >>> 0;
+}
+
+export interface Look {
+  /** Index into SKIN_TONES. */
+  skin: number;
+  /** Index into HAIR_COLORS, or -1: no hair showing under the hat. */
+  hair: number;
+}
+
+/**
+ * Skin tone and hair of a performer, always the same for the same id. Figures without a hat always show
+ * their hair; under a hat about 60% do.
+ */
+export function lookOf(id: string, instrument: InstrumentId): Look {
+  const h = hashId(id);
+  const skin = h % SKIN_TONES.length;
+  const hatless = HAT[instrument] === 'none' || HAT[instrument] === 'tiara';
+  const showHair = hatless || (h >>> 8) % 5 < 3;
+  return { skin, hair: showHair ? (h >>> 16) % HAIR_COLORS.length : -1 };
+}
+
+// ---- looser bodies ----------------------------------------------------------------------------
+/** Torso sway while marching (rad): a roll over the planted leg and a twist of the shoulders against the hips. Mirrored in the shader. */
+export function torsoSway(phase: number, walk: number, motion = 1) {
+  const k = motion * Math.min(1, Math.max(0, walk)) * Math.sin(phase);
+  return { roll: 0.03 * k, twist: 0.055 * k };
+}
+/** Swing of a free arm (rad, positive = hand forward), against the leg of the same side. Mirrored in the shader. */
+export function armSwing(phase: number, left: boolean, walk: number, amp: number, motion = 1) {
+  const s = Math.sin(phase + (left ? Math.PI : 0));
+  return motion * Math.min(1, Math.max(0, walk)) * (0.2 + 0.5 * amp) * s;
+}
+
+/** Which instruments leave both arms free: they swing while marching. */
+export const FREE_ARMS: Record<InstrumentId, boolean> = {
+  trumpet: false,
+  trombone: false,
+  baritone: false,
+  tuba: false,
+  sax: false,
+  clarinet: false,
+  flute: false,
+  lyra: false,
+  snare: false,
+  bass: false,
+  cymbals: false,
+  tenors: false,
+  guard: false,
+  baton: false,
+  drummajor: false,
+  generic: true,
+};
+
+/**
+ * Axis (horizontal, unit) the thighs swing about when the legs travel `psi` rad off the body's front:
+ * 0 = walking forward (the usual hip axis), pi/2 = sliding to the left, pi = backmarching.
+ */
+export function legSwingAxis(psi: number): V3 {
+  return [-Math.cos(psi), 0, Math.sin(psi)];
+}

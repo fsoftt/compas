@@ -3,6 +3,12 @@ import {
   CAMERA_MODES,
   clampOrbit,
   dronePose,
+  isDriving,
+  NO_DRIVE,
+  orbitDrive,
+  orbitTap,
+  PHI_MAX,
+  PHI_MIN,
   followRate,
   footPose,
   orbitPan,
@@ -140,5 +146,43 @@ describe('street', () => {
     expect(p.pos.z).toBe(7);
     expect(p.pos.x).toBeLessThan(street.center.x);
     expect(dronePose(street, 0).pos.y).toBeGreaterThanOrEqual(32);
+  });
+});
+
+describe('on-screen camera controls', () => {
+  const o = { target: v3(0, 0, 0), radius: 40, theta: 0.5, phi: 0.8 };
+  it('a tap turns, raises and zooms by a fixed notch, in the direction of a drag', () => {
+    expect(orbitTap(o, { yaw: 1, tilt: 0, zoom: 0 }).theta).toBeLessThan(o.theta); // like dragging right
+    expect(orbitTap(o, { yaw: -1, tilt: 0, zoom: 0 }).theta).toBeGreaterThan(o.theta);
+    expect(orbitTap(o, { yaw: 0, tilt: 1, zoom: 0 }).phi).toBeLessThan(o.phi); // camera rises
+    expect(orbitTap(o, { yaw: 0, tilt: -1, zoom: 0 }).phi).toBeGreaterThan(o.phi);
+    expect(orbitTap(o, { yaw: 0, tilt: 0, zoom: 1 }).radius).toBeLessThan(o.radius);
+    expect(orbitTap(o, { yaw: 0, tilt: 0, zoom: -1 }).radius).toBeGreaterThan(o.radius);
+    expect(orbitTap(o, NO_DRIVE)).toEqual(o);
+  });
+  it('a held control moves in proportion to the time, so the frame rate does not matter', () => {
+    const d = { yaw: 1, tilt: 1, zoom: 1 };
+    const once = orbitDrive(o, d, 0.5);
+    let many = o;
+    for (let i = 0; i < 50; i++) many = orbitDrive(many, d, 0.01);
+    expect(many.theta).toBeCloseTo(once.theta, 6);
+    expect(many.phi).toBeCloseTo(once.phi, 6);
+    expect(many.radius).toBeCloseTo(once.radius, 6);
+    expect(orbitDrive(o, d, 0)).toEqual(o);
+    expect(orbitDrive(o, NO_DRIVE, 1)).toEqual(o);
+  });
+  it('the result goes through clampOrbit: no flipping over the top, no zooming through the floor', () => {
+    let up = o;
+    for (let i = 0; i < 100; i++) up = clampOrbit(orbitTap(up, { yaw: 0, tilt: 1, zoom: 1 }), 100);
+    expect(up.phi).toBeGreaterThanOrEqual(PHI_MIN);
+    expect(up.radius).toBeGreaterThanOrEqual(3);
+    let down = o;
+    for (let i = 0; i < 100; i++) down = clampOrbit(orbitTap(down, { yaw: 0, tilt: -1, zoom: -1 }), 100);
+    expect(down.phi).toBeLessThanOrEqual(PHI_MAX);
+    expect(down.radius).toBeLessThanOrEqual(100);
+  });
+  it('knows when something is held', () => {
+    expect(isDriving(NO_DRIVE)).toBe(false);
+    expect(isDriving({ yaw: 0, tilt: 0, zoom: -1 })).toBe(true);
   });
 });

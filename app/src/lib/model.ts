@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 /** Default counts to arrive at a set. */
 export const DEFAULT_COUNTS = 16;
@@ -59,6 +59,13 @@ export interface Performer {
 
 export type PathKind = 'straight' | 'curve';
 
+/**
+ * Where a performer looks while walking into a set (3D view only): along the move, toward the audience
+ * ("front", for slides and backmarching) or away from it ("back").
+ */
+export type Facing = 'move' | 'front' | 'back';
+export const FACINGS: Facing[] = ['move', 'front', 'back'];
+
 /** Position of a performer in a set, plus how they get here from the previous set. */
 export interface SetPosition {
   x: number;
@@ -67,6 +74,8 @@ export interface SetPosition {
   path?: PathKind;
   /** Quadratic Bezier control point of the incoming path (used when path is 'curve'). */
   ctrl?: { x: number; y: number };
+  /** Where the performer looks on the way here. Unset: automatic (see `ProjectSettings.autoFacing`). */
+  facing?: Facing;
 }
 
 export interface DrillSet {
@@ -144,6 +153,11 @@ export interface ProjectSettings {
   collideIgnore?: string[];
   /** Ring dots that get too close while editing and playing (default on). */
   collideLive?: boolean;
+  /**
+   * 3D view: a performer who moves sideways or backward (relative to the audience) keeps looking at the
+   * audience instead of turning along the move. On by default; a position's own `facing` wins.
+   */
+  autoFacing?: boolean;
   [key: string]: unknown;
 }
 
@@ -186,6 +200,7 @@ export function defaultSettings(): ProjectSettings {
     showPaths: true,
     tempo: DEFAULT_TEMPO,
     easing: 'none',
+    autoFacing: true,
   };
 }
 
@@ -218,6 +233,7 @@ export function createProject(name: string, venue: Venue, now = Date.now()): Pro
  * v1 (M0) -> v2 (M1): sections, at least one set, every performer positioned in every set, new settings.
  * v2 (M1) -> v3 (M2): hold counts per set, tempo and easing settings. Paths default to straight (nothing to add).
  * v3 (M2) -> v4 (M3): `music` with a one-segment tempo map taken from settings.tempo (120 by default).
+ * v4 -> v5: 3D facing: `settings.autoFacing` on (a position's `facing` is optional, nothing to add).
  */
 export function migrateProject(raw: Project): Project {
   const p = { ...raw } as Project;
@@ -265,6 +281,11 @@ export function migrateProject(raw: Project): Project {
       ? { ...defaultMusic(), ...m, countUnit: m!.countUnit === 0.5 ? 0.5 : 1 }
       : defaultMusic(typeof p.settings?.tempo === 'number' ? p.settings.tempo : DEFAULT_TEMPO);
     p.schemaVersion = 4;
+  }
+  if (p.schemaVersion < 5) {
+    const keep = typeof p.settings?.autoFacing === 'boolean' ? p.settings.autoFacing : true;
+    p.settings = { ...p.settings, autoFacing: keep };
+    p.schemaVersion = 5;
   }
   return p;
 }

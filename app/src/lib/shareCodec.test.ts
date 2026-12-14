@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { positionAt, buildTimeline } from './animation';
 import { buildPerformerSheet, measureLabels } from './sheets';
 import { compileTempo, planAnchors } from './tempo';
-import { createProject, defaultVenue, newSet, type Project } from './model';
+import { createProject, defaultVenue, newSet, SCHEMA_VERSION, type Project } from './model';
 import {
   QUANT,
   QR_MAX_URL_LENGTH,
@@ -46,6 +46,38 @@ function show(nPerf: number, nSets: number, venue = defaultVenue('field')): Proj
   });
   return p;
 }
+
+describe('share codec: 3D facing', () => {
+  it('carries explicit facings and the automatic switch through a link', () => {
+    const p = show(6, 4);
+    p.sets[1].positions[p.performers[2].id].facing = 'front';
+    p.sets[2].positions[p.performers[0].id].facing = 'back';
+    p.sets[3].positions[p.performers[5].id].facing = 'move';
+    p.settings.autoFacing = false;
+    const q = decodeShare(encodeShare(p)).project;
+    expect(q.sets[1].positions[q.performers[2].id].facing).toBe('front');
+    expect(q.sets[2].positions[q.performers[0].id].facing).toBe('back');
+    expect(q.sets[3].positions[q.performers[5].id].facing).toBe('move');
+    expect(q.sets[1].positions[q.performers[3].id].facing).toBeUndefined();
+    expect(q.settings.autoFacing).toBe(false);
+    expect(q.schemaVersion).toBe(SCHEMA_VERSION);
+  });
+  it('links without facing (older ones, or none chosen) decode with automatic facing on', () => {
+    const p = show(4, 3);
+    const q = decodeShare(encodeShare(p)).project;
+    expect(q.settings.autoFacing).toBe(true);
+    expect(q.sets.every((s) => Object.values(s.positions).every((x) => x.facing === undefined))).toBe(true);
+  });
+  it('keeps a facing only on later sets', () => {
+    const p = show(3, 2);
+    p.sets[1].positions[p.performers[0].id].facing = 'front';
+    const hash = encodeShare(p);
+    expect(decodeShare(hash).project.sets[1].positions.p0.facing).toBe('front');
+    // never on the first set
+    p.sets[0].positions[p.performers[1].id].facing = 'back';
+    expect(decodeShare(encodeShare(p)).project.sets[0].positions.p1.facing).toBeUndefined();
+  });
+});
 
 describe('share codec', () => {
   it('keeps the timing of anchored sets and tempo changes identical to the editor (60 performers)', () => {

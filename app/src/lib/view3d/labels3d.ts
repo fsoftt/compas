@@ -9,9 +9,11 @@ import {
   SRGBColorSpace,
 } from 'three';
 
-const CW = 128;
+const CW = 192;
 const CH = 44;
-const COLS = 8;
+const COLS = 6;
+/** Characters that fit a label ("T12 · Alejandra" is cut). */
+export const LABEL_CHARS = 14;
 
 /**
  * Performer names floating above the heads: one instanced billboard per performer, all sharing one
@@ -36,13 +38,16 @@ export class Labels3D {
     labels.forEach((text, i) => {
       const x = (i % COLS) * CW;
       const y = Math.floor(i / COLS) * CH;
+      g.font = '700 24px system-ui, sans-serif';
+      const shown = text.length > LABEL_CHARS ? `${text.slice(0, LABEL_CHARS - 1)}…` : text;
+      // the pill hugs the text, so a short "T1" does not get a wide bar
+      const pw = Math.min(CW - 8, Math.max(56, g.measureText(shown).width + 28));
       g.fillStyle = 'rgba(14,13,24,0.82)';
       g.beginPath();
-      g.roundRect(x + 4, y + 4, CW - 8, CH - 8, 14);
+      g.roundRect(x + (CW - pw) / 2, y + 4, pw, CH - 8, 14);
       g.fill();
       g.fillStyle = '#ffffff';
-      g.font = '700 24px system-ui, sans-serif';
-      g.fillText(text.length > 9 ? `${text.slice(0, 8)}…` : text, x + CW / 2, y + CH / 2 + 1, CW - 20);
+      g.fillText(shown, x + CW / 2, y + CH / 2 + 1, CW - 20);
       uv[i * 4] = x / cv.width;
       uv[i * 4 + 1] = 1 - (y + CH) / cv.height;
       uv[i * 4 + 2] = CW / cv.width;
@@ -52,7 +57,7 @@ export class Labels3D {
     this.tex.colorSpace = SRGBColorSpace;
     this.tex.minFilter = LinearFilter;
     this.tex.generateMipmaps = false;
-    this.geo = new PlaneGeometry(1, CH / CW);
+    this.geo = new PlaneGeometry(1.5, (1.5 * CH) / CW); // same size per pixel as the old 128 px cell
     this.geo.setAttribute('iUv', new InstancedBufferAttribute(uv, 4));
     this.mat = new ShaderMaterial({
       transparent: true,

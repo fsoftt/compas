@@ -153,3 +153,51 @@ describe('anchors persist (a director expects "set 4 starts at measure 41" to st
     expect(s.project.sets[3].anchorMeasure).toBe(41);
   });
 });
+
+describe('3D facing in the editor store', () => {
+  function withPerformers() {
+    const s = store();
+    s.addPerformers('trumpet', 2, {});
+    return s;
+  }
+  it('sets, undoes and redoes the facing of the selection into the current set', () => {
+    const s = withPerformers();
+    const [a, b] = s.project.performers.map((p) => p.id);
+    s.curSet = 1;
+    s.setFacing([a, b], 'front');
+    expect(s.set.positions[a].facing).toBe('front');
+    expect(s.set.positions[b].facing).toBe('front');
+    s.setFacing([a], undefined); // back to automatic
+    expect(s.set.positions[a].facing).toBeUndefined();
+    expect(s.set.positions[b].facing).toBe('front');
+    s.undo();
+    expect(s.set.positions[a].facing).toBe('front');
+    s.undo();
+    expect(s.set.positions[a].facing).toBeUndefined();
+    expect(s.set.positions[b].facing).toBeUndefined();
+    s.redo();
+    expect(s.set.positions[b].facing).toBe('front');
+  });
+  it('the first set has no incoming move, so no facing', () => {
+    const s = withPerformers();
+    const [a] = s.project.performers.map((p) => p.id);
+    s.curSet = 0;
+    s.setFacing([a], 'back');
+    expect(s.set.positions[a].facing).toBeUndefined();
+  });
+  it('setting the same facing again is not an undo step', () => {
+    const s = withPerformers();
+    const [a] = s.project.performers.map((p) => p.id);
+    s.curSet = 1;
+    s.setFacing([a], 'back');
+    s.setFacing([a], 'back');
+    s.undo();
+    expect(s.set.positions[a].facing).toBeUndefined();
+  });
+  it('automatic facing is a project setting, on by default', () => {
+    const s = store();
+    expect(s.project.settings.autoFacing).toBe(true);
+    s.setSetting('autoFacing', false);
+    expect(s.project.settings.autoFacing).toBe(false);
+  });
+});

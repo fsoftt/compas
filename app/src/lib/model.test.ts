@@ -166,7 +166,7 @@ describe('migration v3 -> v4 (M3)', () => {
 
   it('adds a one-segment tempo map with the old tempo', () => {
     const m = migrateProject(v3());
-    expect(m.schemaVersion).toBe(4);
+    expect(m.schemaVersion).toBe(SCHEMA_VERSION);
     expect(m.music).toEqual({
       offset: 0,
       countUnit: 1,
@@ -192,5 +192,52 @@ describe('migration v3 -> v4 (M3)', () => {
   });
   it('a fresh project has default music', () => {
     expect(createProject('n', defaultVenue('street')).music?.segments).toHaveLength(1);
+  });
+});
+
+describe('migration v4 -> v5 (3D facing)', () => {
+  const v4 = () =>
+    ({
+      schemaVersion: 4,
+      id: 'x',
+      name: 'x',
+      createdAt: 1,
+      updatedAt: 1,
+      venue: { type: 'stage', width: 48, depth: 32 },
+      sections: [],
+      performers: [],
+      sets: [{ id: 's1', name: 'One', counts: 16, hold: 0, positions: {} }],
+      music: { offset: 0, countUnit: 1, segments: [{ startMeasure: 1, bpm: 120, beatsPerMeasure: 4 }] },
+      settings: {
+        showGrid: true,
+        snap: 'step',
+        showGhost: true,
+        showPaths: true,
+        tempo: 120,
+        easing: 'none',
+      },
+    }) as unknown as Project;
+
+  it('turns automatic facing on and bumps the version', () => {
+    const m = migrateProject(v4());
+    expect(m.schemaVersion).toBe(5);
+    expect(m.settings.autoFacing).toBe(true);
+  });
+  it('is idempotent and keeps a choice already made', () => {
+    const once = migrateProject(v4());
+    expect(migrateProject(once)).toEqual(once);
+    const off = v4();
+    off.settings.autoFacing = false;
+    expect(migrateProject(off).settings.autoFacing).toBe(false);
+  });
+  it('old positions stay as they were (no facing invented)', () => {
+    const p = v4();
+    p.sets[0].positions = { a: { x: 1, y: 2 } };
+    expect(migrateProject(p).sets[0].positions.a).toEqual({ x: 1, y: 2 });
+  });
+  it('a fresh project starts on the current schema with automatic facing', () => {
+    const p = createProject('n', defaultVenue('field'));
+    expect(p.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(p.settings.autoFacing).toBe(true);
   });
 });

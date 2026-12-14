@@ -26,6 +26,35 @@ function make(): Project {
 }
 const rt = (b: Uint8Array) => unpackCompas(b);
 
+describe('.compas: 3D facing', () => {
+  it('round trips the facing of a position and the automatic switch', () => {
+    const p = make();
+    p.sets[1].positions.a.facing = 'front';
+    p.settings.autoFacing = false;
+    const out = rt(packCompas(p)).project;
+    expect(out.sets[1].positions.a.facing).toBe('front');
+    expect(out.settings.autoFacing).toBe(false);
+    expect(out).toEqual(p);
+  });
+  it('a v4 file (no facing) opens with automatic facing on', () => {
+    const p = JSON.parse(JSON.stringify(make())) as Project;
+    p.schemaVersion = 4;
+    delete (p.settings as { autoFacing?: boolean }).autoFacing;
+    const out = validateProject(p);
+    expect(out.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(out.settings.autoFacing).toBe(true);
+    expect(out.sets[1].positions.a.facing).toBeUndefined();
+  });
+  it('drops a facing that is not one of the three', () => {
+    const p = JSON.parse(JSON.stringify(make())) as Project;
+    (p.sets[1].positions.a as unknown as { facing: unknown }).facing = 'sideways';
+    (p.settings as unknown as { autoFacing: unknown }).autoFacing = 'yes';
+    const out = validateProject(p);
+    expect(out.sets[1].positions.a.facing).toBeUndefined();
+    expect(out.settings.autoFacing).not.toBe('yes');
+  });
+});
+
 describe('.compas round trip', () => {
   it('with audio: project and audio bytes come back equal', () => {
     const p = make();

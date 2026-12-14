@@ -2,10 +2,12 @@
   import { onMount, untrack } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import { t } from '../lib/settings.svelte';
-  import { positionAt, type Timeline } from '../lib/animation';
-  import type { Project } from '../lib/model';
+  import { positionAt, setAt, type Timeline } from '../lib/animation';
+  import { facingsInto } from '../lib/facing';
+  import type { Facing, Project } from '../lib/model';
+  import { performerTitle } from '../lib/sheets';
   import { LOOKAHEAD, Scene3D } from '../lib/view3d/scene3d';
-  import type { CameraMode } from '../lib/view3d/cameraRig';
+  import type { CameraMode, Drive } from '../lib/view3d/cameraRig';
 
   let {
     project,
@@ -39,6 +41,120 @@
   let ready = $state(false);
   let labels = $state(false);
 
+  // ---- camera controls (bottom right, collapsible) and the gesture hint -----------------------
+  const CTL_KEY = 'compas.v3d.controls';
+  const HINT_KEY = 'compas.v3d.hintSeen';
+  const HINT_MS = 4000;
+  const store = (k: string, v?: string) => {
+    try {
+      if (v === undefined) return localStorage.getItem(k);
+      localStorage.setItem(k, v);
+    } catch {
+      /* private mode: the choice just is not remembered */
+    }
+    return null;
+  };
+  let ctlOpen = $state(store(CTL_KEY) !== 'closed');
+  // the hint shows on the first open on this device, fades after a few seconds, and comes back with the ? button
+  let hintOn = $state(store(HINT_KEY) === null);
+  let hintFading = $state(false);
+  let hintTimer: ReturnType<typeof setTimeout> | undefined;
+  function showHint() {
+    clearTimeout(hintTimer);
+    hintOn = true;
+    hintFading = false;
+    store(HINT_KEY, '1');
+    hintTimer = setTimeout(() => {
+      hintFading = true;
+      hintTimer = setTimeout(() => (hintOn = false), 700);
+    }, HINT_MS);
+  }
+  function toggleCtl() {
+    ctlOpen = !ctlOpen;
+    store(CTL_KEY, ctlOpen ? 'open' : 'closed');
+  }
+  type Ctl = 'left' | 'right' | 'up' | 'down' | 'in' | 'out';
+  const DRIVES: Record<Ctl, Drive> = {
+    left: { yaw: -1, tilt: 0, zoom: 0 },
+    right: { yaw: 1, tilt: 0, zoom: 0 },
+    up: { yaw: 0, tilt: 1, zoom: 0 },
+    down: { yaw: 0, tilt: -1, zoom: 0 },
+    in: { yaw: 0, tilt: 0, zoom: 1 },
+    out: { yaw: 0, tilt: 0, zoom: -1 },
+  };
+  const HOLD_AFTER = 320; // ms: a tap is one notch, holding keeps going
+  let holdTimer: ReturnType<typeof setTimeout> | undefined;
+  let held: string | undefined;
+  const syncMode = () => {
+    if (scene) mode = scene.mode;
+  };
+  function press(c: Ctl, source: string) {
+    if (!scene || status !== 'ready' || held === source) return;
+    release();
+    held = source;
+    scene.tap(DRIVES[c]);
+    syncMode();
+    holdTimer = setTimeout(() => {
+      scene?.hold(DRIVES[c]);
+      syncMode();
+    }, HOLD_AFTER);
+  }
+  function release(source?: string) {
+    if (source !== undefined && held !== source) return;
+    clearTimeout(holdTimer);
+    held = undefined;
+    scene?.hold({ yaw: 0, tilt: 0, zoom: 0 });
+  }
+  function resetView() {
+    release();
+    scene?.resetView();
+    syncMode();
+  }
+  const btnDown = (c: Ctl) => (e: PointerEvent) => {
+    e.preventDefault();
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      /* gone already */
+    }
+    press(c, `btn-${c}`);
+  };
+  const btnUp = (c: Ctl) => () => release(`btn-${c}`);
+  // a keyboard / assistive click on a focused button (no pointer): one notch
+  const btnClick = (c: Ctl) => (e: MouseEvent) => {
+    if (e.detail !== 0) return;
+    press(c, `click-${c}`);
+    release(`click-${c}`);
+  };
+  const KEYS: Record<string, Ctl> = {
+    ArrowLeft: 'left',
+    ArrowRight: 'right',
+    ArrowUp: 'up',
+    ArrowDown: 'down',
+    '+': 'in',
+    '=': 'in',
+    '-': 'out',
+    _: 'out',
+  };
+  const typingIn = (e: Event) =>
+    !!(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]');
+  function onKeyDown(e: KeyboardEvent) {
+    if (status !== 'ready' || e.ctrlKey || e.metaKey || e.altKey || typingIn(e)) return;
+    const key = e.key === 'Add' ? '+' : e.key === 'Subtract' ? '-' : e.key;
+    if (key === '0') {
+      e.preventDefault();
+      if (!e.repeat) resetView();
+      return;
+    }
+    const c = KEYS[key];
+    if (!c) return;
+    e.preventDefault();
+    if (!e.repeat) press(c, `key-${key}`);
+  }
+  function onKeyUp(e: KeyboardEvent) {
+    release(`key-${e.key === 'Add' ? '+' : e.key === 'Subtract' ? '-' : e.key}`);
+  }
+
   // a mouse (fine pointer) gets the mouse wording, touch screens the finger wording
   const finePointer = matchMedia('(pointer: fine)').matches;
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -54,6 +170,10 @@
   let fpsFrames = 0;
   let fpsAt = 0;
   let slowFor = 0;
+  // which way everyone looks, recomputed when the set (or the project) changes
+  let facings: Record<string, Facing> = {};
+  let facingFor: Project | undefined;
+  let facingSet = -1;
 
   function setMode(m: CameraMode) {
     mode = m;
@@ -88,6 +208,7 @@
     ro.observe(box);
     status = 'ready';
     ready = true;
+    if (hintOn) showHint();
 
     const lost = (e: Event) => {
       e.preventDefault();
@@ -109,8 +230,14 @@
       const pj = project;
       const opts = { tl, easing: pj.settings.easing };
       const pos = positionAt(pj, time, opts);
+      const si = setAt(tl, time).setIndex;
+      if (facingFor !== pj || facingSet !== si) {
+        facings = facingsInto(pj, si);
+        facingFor = pj;
+        facingSet = si;
+      }
       const ahead = positionAt(pj, Math.min(tl.total, time + LOOKAHEAD), opts);
-      if (sc.step(dt, time, pos, ahead)) {
+      if (sc.step(dt, time, pos, ahead, facings)) {
         sc.render();
         fpsFrames++;
       }
@@ -202,11 +329,15 @@
       frames: () => sc.frames,
       pixelRatio: () => sc.pixelRatio,
       setMode,
+      press: (c: Ctl) => press(c, 'hook'),
+      release: () => release(),
+      reset: resetView,
       inspect: (id: string, d: number, th?: number, h?: number, ly?: number, solo?: boolean) => {
         mode = 'free';
         sc.inspect(id, d, th, h, ly, solo);
       },
       pose: (id: string) => sc.poseOf(id),
+      labels: () => sc.labelNames(),
       reduced: sc.reducedMotion,
     };
     // measure once there is something drawn
@@ -214,6 +345,8 @@
 
     return () => {
       alive = false;
+      clearTimeout(hintTimer);
+      clearTimeout(holdTimer);
       cancelAnimationFrame(raf);
       ro.disconnect();
       cv.removeEventListener('webglcontextlost', lost);
@@ -259,6 +392,8 @@
     untrack(() => scene?.setFollow(exists ? id : project.performers[0]?.id));
   });
 </script>
+
+<svelte:window onkeydown={onKeyDown} onkeyup={onKeyUp} onblur={() => release()} />
 
 <div class="v3d" bind:this={box} data-testid="view3d">
   <canvas bind:this={canvas} aria-label={t('view3d.canvas')} data-testid="view3d-canvas"></canvas>
@@ -308,12 +443,88 @@
     <label class="who card">
       <span>{t('view3d.who')}</span>
       <select bind:value={who} data-testid="view3d-who">
-        {#each project.performers as p (p.id)}<option value={p.id}>{p.label}</option>{/each}
+        {#each project.performers as p (p.id)}<option value={p.id}>{performerTitle(p)}</option>{/each}
       </select>
     </label>
   {/if}
-  {#if status === 'ready' && mode === 'free'}
-    <p class="hint" data-testid="view3d-hint">{t(finePointer ? 'view3d.hint.mouse' : 'view3d.hint')}</p>
+  {#if status === 'ready' && hintOn}
+    <p
+      class="hint"
+      class:fade={hintFading}
+      class:lift={mode === 'foot'}
+      role="status"
+      data-testid="view3d-hint"
+    >
+      {t(finePointer ? 'view3d.hint.mouse' : 'view3d.hint')}
+      {#if finePointer}<span>{t('view3d.hint.keys')}</span>{/if}
+    </p>
+  {/if}
+
+  {#if status === 'ready'}
+    <div class="ctl" class:open={ctlOpen} role="group" aria-label={t('view3d.ctl')} data-testid="view3d-ctl">
+      {#if ctlOpen}
+        {#each [{ c: 'in', k: 'zoomIn', d: 'M12 5v14M5 12h14' }, { c: 'up', k: 'up', d: 'M6 15l6-6 6 6' }, { c: 'out', k: 'zoomOut', d: 'M5 12h14' }, { c: 'left', k: 'left', d: 'M15 6l-6 6 6 6' }] as b (b.c)}
+          <button
+            class="cb {b.c}"
+            aria-label={t(`view3d.ctl.${b.k}`)}
+            title={t(`view3d.ctl.${b.k}`)}
+            onpointerdown={btnDown(b.c as Ctl)}
+            onpointerup={btnUp(b.c as Ctl)}
+            onpointercancel={btnUp(b.c as Ctl)}
+            onlostpointercapture={btnUp(b.c as Ctl)}
+            onclick={btnClick(b.c as Ctl)}
+            data-testid="ctl-{b.c}"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={b.d} /></svg>
+          </button>
+        {/each}
+        <button
+          class="cb reset"
+          aria-label={t('view3d.ctl.reset')}
+          title={t('view3d.ctl.reset')}
+          onclick={resetView}
+          data-testid="ctl-reset"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.2-5.1M5 4v4h4" /></svg>
+        </button>
+        {#each [{ c: 'right', k: 'right', d: 'M9 6l6 6-6 6' }, { c: 'down', k: 'down', d: 'M6 9l6 6 6-6' }] as b (b.c)}
+          <button
+            class="cb {b.c}"
+            aria-label={t(`view3d.ctl.${b.k}`)}
+            title={t(`view3d.ctl.${b.k}`)}
+            onpointerdown={btnDown(b.c as Ctl)}
+            onpointerup={btnUp(b.c as Ctl)}
+            onpointercancel={btnUp(b.c as Ctl)}
+            onlostpointercapture={btnUp(b.c as Ctl)}
+            onclick={btnClick(b.c as Ctl)}
+            data-testid="ctl-{b.c}"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={b.d} /></svg>
+          </button>
+        {/each}
+        <button
+          class="cb help"
+          aria-label={t('view3d.help')}
+          title={t('view3d.help')}
+          onclick={showHint}
+          data-testid="ctl-help"
+        >
+          ?
+        </button>
+      {/if}
+      <button
+        class="cb toggle"
+        aria-label={t(ctlOpen ? 'view3d.ctl.hide' : 'view3d.ctl.show')}
+        title={t(ctlOpen ? 'view3d.ctl.hide' : 'view3d.ctl.show')}
+        aria-expanded={ctlOpen}
+        onclick={toggleCtl}
+        data-testid="ctl-toggle"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          {#if ctlOpen}<path d="M6 6l12 12M18 6L6 18" />{:else}<path d="M4 8h16M4 12h16M4 16h16" />{/if}
+        </svg>
+      </button>
+    </div>
   {/if}
 </div>
 
@@ -383,7 +594,7 @@
     display: flex;
     gap: 8px;
     align-items: center;
-    max-width: calc(100% - 16px);
+    max-width: calc(100% - 172px);
   }
   .who select {
     min-height: 44px;
@@ -391,7 +602,7 @@
     border: 1px solid var(--line);
     background: var(--bg);
     padding: 0 8px;
-    max-width: 50vw;
+    max-width: 40vw;
   }
   .hint {
     position: absolute;
@@ -404,6 +615,98 @@
     color: var(--text);
     font-size: 0.85rem;
     pointer-events: none;
+    max-width: calc(100% - 172px);
+    min-width: 0;
+    transition: opacity 0.7s ease;
+  }
+  .hint span {
+    display: block;
+    margin-top: 2px;
+    color: var(--muted);
+  }
+  .hint.lift {
+    bottom: 76px;
+  }
+  .hint.fade {
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hint {
+      transition: none;
+    }
+  }
+  /* camera controls: a compact pad in the bottom right corner, out of the way of the band */
+  .ctl {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    display: grid;
+    grid-template-columns: repeat(3, 44px);
+    grid-template-areas:
+      'in up out'
+      'left reset right'
+      'help down toggle';
+    gap: 4px;
+    touch-action: none;
+  }
+  .ctl:not(.open) {
+    grid-template-columns: 44px;
+    grid-template-areas: 'toggle';
+  }
+  .cb {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 12px;
+    border: 2px solid var(--line);
+    background: var(--surface);
+    color: var(--text);
+    font-weight: 700;
+    font-size: 1.1rem;
+    display: grid;
+    place-items: center;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .cb:active {
+    border-color: var(--gold);
+  }
+  .cb svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .cb.in {
+    grid-area: in;
+  }
+  .cb.up {
+    grid-area: up;
+  }
+  .cb.out {
+    grid-area: out;
+  }
+  .cb.left {
+    grid-area: left;
+  }
+  .cb.reset {
+    grid-area: reset;
+  }
+  .cb.right {
+    grid-area: right;
+  }
+  .cb.help {
+    grid-area: help;
+  }
+  .cb.down {
+    grid-area: down;
+  }
+  .cb.toggle {
+    grid-area: toggle;
   }
   .msg {
     position: absolute;

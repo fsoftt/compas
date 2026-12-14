@@ -205,3 +205,42 @@ export function turnToward(yaw: number, target: number, dt: number, rate = 10, s
 /** Height of a step bob: one step per count, only while walking. */
 export const stepBob = (count: number, walking: number, amp = 0.06) =>
   amp * walking * Math.abs(Math.sin(Math.PI * count));
+
+// ---- on-screen / keyboard camera controls ----------------------------------------------------
+/** What the controls ask of the free camera: each axis -1, 0 or 1 (a held button or key). */
+export interface Drive {
+  /** +1: the view turns to the right (like dragging to the right). */
+  yaw: number;
+  /** +1: the camera rises. */
+  tilt: number;
+  /** +1: closer. */
+  zoom: number;
+}
+export const NO_DRIVE: Drive = { yaw: 0, tilt: 0, zoom: 0 };
+export const isDriving = (d: Drive) => d.yaw !== 0 || d.tilt !== 0 || d.zoom !== 0;
+
+/** Speeds while a control is held: rad/s (turn, tilt) and e-folds/s (zoom). */
+export const DRIVE_RATE = { yaw: 1.1, tilt: 0.7, zoom: 1.0 } as const;
+/** One tap: how far it moves at once (rad; zoom factor). */
+export const TAP_STEP = { yaw: 0.2, tilt: 0.14, zoom: 1.25 } as const;
+
+/** Orbit moved by `d` held for `dt` seconds. */
+export function orbitDrive(o: OrbitState, d: Drive, dt: number): OrbitState {
+  const s = Math.max(0, dt);
+  return {
+    ...o,
+    theta: o.theta - d.yaw * DRIVE_RATE.yaw * s,
+    phi: o.phi - d.tilt * DRIVE_RATE.tilt * s,
+    radius: o.radius / Math.exp(d.zoom * DRIVE_RATE.zoom * s),
+  };
+}
+
+/** Orbit moved by one tap of a control. */
+export function orbitTap(o: OrbitState, d: Drive): OrbitState {
+  return {
+    ...o,
+    theta: o.theta - d.yaw * TAP_STEP.yaw,
+    phi: o.phi - d.tilt * TAP_STEP.tilt,
+    radius: d.zoom > 0 ? o.radius / TAP_STEP.zoom : d.zoom < 0 ? o.radius * TAP_STEP.zoom : o.radius,
+  };
+}
