@@ -23,6 +23,11 @@
     return sec?.name ?? nameOf(id);
   };
 
+  /** On a phone the form opens under the fold: bring the card (and its diff) to the top of the sheet. */
+  function reveal(node: HTMLElement) {
+    node.scrollIntoView({ block: 'start', behavior: 'auto' });
+  }
+
   async function open(m: 'apply' | 'save') {
     note = '';
     confirming = false;
@@ -80,7 +85,7 @@
   {#if note}<p class="muted" role="status" data-testid="band-panel-note">{note}</p>{/if}
 
   {#if mode === 'apply'}
-    <div class="card box" data-testid="band-apply">
+    <div class="card box" data-testid="band-apply" use:reveal>
       {#if !bands.length}
         <p class="muted">{t('band.noBands')}</p>
       {:else}
@@ -146,6 +151,7 @@
         void save();
       }}
       data-testid="band-save"
+      use:reveal
     >
       <label class="field">
         <span>{t('band.name')}</span>

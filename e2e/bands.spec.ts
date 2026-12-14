@@ -260,6 +260,36 @@ test.describe('bands', () => {
     await expect.poll(async () => (await state(page)).performers.length).toBe(9);
   });
 
+  test('opening "Aplicar banda" brings the diff into view (no scrolling on a phone)', async ({ page }) => {
+    await newBand(page, 'NGL', NGL);
+    await newBand(page, 'Banda2', [
+      ['trumpet', 3],
+      ['trombone', 6],
+    ]);
+    await page.getByTestId('nav-home').click();
+    await page.getByTestId('new-project').click();
+    await page.getByTestId('name-input').fill('Show');
+    await page.getByTestId('create-band').selectOption({ label: 'NGL (13)' });
+    await page.getByTestId('create-submit').click();
+    await page.waitForFunction(() => '__compas' in window);
+    await page.getByTestId('open-performers').click();
+    await page.getByTestId('band-apply-open').click();
+    await expect(page.getByTestId('band-diff')).toBeVisible();
+    const vh = page.viewportSize()!.height;
+    await expect
+      .poll(async () => {
+        const b = await page.getByTestId('band-diff').boundingBox();
+        return !!b && b.y >= 0 && b.y + b.height <= vh;
+      })
+      .toBe(true);
+    await expect
+      .poll(async () => {
+        const b = await page.getByTestId('band-apply-go').boundingBox();
+        return !!b && b.y >= 0 && b.y + b.height <= vh;
+      })
+      .toBe(true);
+  });
+
   test('save a project as band, member names reach the sheet, reload persists', async ({ page }) => {
     await newBand(page, 'NGL', [
       ['trumpet', 2],
