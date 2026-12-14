@@ -174,6 +174,7 @@ describe('collisions: static, stride, venue', () => {
     const issues = analyzeProject(p);
     expect(issues.filter((i) => i.kind === 'stride')).toHaveLength(1);
     expect(issues[0].value).toBeCloseTo(1.5);
+    expect(issues[0].tAt).toBeGreaterThan(issues[0].t0); // inside the move into set 2, not at its first instant
     p.settings.collideMaxStride = 2;
     expect(analyzeProject(p)).toHaveLength(0);
   });

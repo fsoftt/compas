@@ -154,7 +154,8 @@ function analyzeUnit(
         phase: 'move',
         a: m.id,
         t0: 0,
-        tAt: 0,
+        // the middle of the walk: a jump lands inside the move into this set, not on the previous one
+        tAt: C / 2,
         t1: C,
         value: info.stride,
         x: (m.a.x + m.b.x) / 2,
