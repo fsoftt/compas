@@ -10,6 +10,7 @@ export const en: Record<string, string> = {
   'view3d.drone': 'Drone',
   'view3d.foot': 'On foot',
   'view3d.free': 'Free',
+  'view3d.labels': 'Names',
   'view3d.close': 'Close 3D view',
   'view3d.who': 'View as',
   'view3d.hint': 'One finger rotates, two fingers zoom and move.',

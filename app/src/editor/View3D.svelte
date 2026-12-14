@@ -37,6 +37,7 @@
   let who = $state(highlight ?? project.performers[0]?.id ?? '');
   let scene: Scene3D | undefined;
   let ready = $state(false);
+  let labels = $state(false);
 
   // a mouse (fine pointer) gets the mouse wording, touch screens the finger wording
   const finePointer = matchMedia('(pointer: fine)').matches;
@@ -71,6 +72,7 @@
         project,
         reducedMotion: reduced(),
         lowPower: matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency ?? 8) <= 4,
+        env: (window as unknown as { __view3dEnv?: boolean }).__view3dEnv,
       });
     } catch {
       status = 'nowebgl';
@@ -135,7 +137,14 @@
       return { d: Math.hypot(a.x - b.x, a.y - b.y), c: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
     };
     const down = (e: PointerEvent) => {
-      cv.setPointerCapture(e.pointerId);
+      // a new first finger starts a new gesture: a pointer whose up/cancel never arrived (palm, system
+      // gesture, lost capture) must not leave us stuck in two-finger pinch/pan with a single finger down
+      if (e.isPrimary) pts.clear();
+      try {
+        cv.setPointerCapture(e.pointerId);
+      } catch {
+        /* the pointer is gone already; still track it */
+      }
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       moved = 0;
       if (pts.size === 2) {
@@ -179,6 +188,7 @@
     cv.addEventListener('pointermove', move);
     cv.addEventListener('pointerup', up);
     cv.addEventListener('pointercancel', up);
+    cv.addEventListener('lostpointercapture', up);
     cv.addEventListener('wheel', wheel, { passive: false });
     cv.addEventListener('contextmenu', menu);
 
@@ -187,10 +197,16 @@
       mode: () => mode,
       camera: () => sc.cameraInfo(),
       stats: () => sc.stats(),
+      lod: () => sc.lodCounts(),
       fps: () => fps,
       frames: () => sc.frames,
       pixelRatio: () => sc.pixelRatio,
       setMode,
+      inspect: (id: string, d: number, th?: number, h?: number, ly?: number, solo?: boolean) => {
+        mode = 'free';
+        sc.inspect(id, d, th, h, ly, solo);
+      },
+      pose: (id: string) => sc.poseOf(id),
       reduced: sc.reducedMotion,
     };
     // measure once there is something drawn
@@ -206,6 +222,7 @@
       cv.removeEventListener('pointermove', move);
       cv.removeEventListener('pointerup', up);
       cv.removeEventListener('pointercancel', up);
+      cv.removeEventListener('lostpointercapture', up);
       cv.removeEventListener('wheel', wheel);
       cv.removeEventListener('contextmenu', menu);
       sc.dispose();
@@ -268,6 +285,19 @@
           {t(`view3d.${m}`)}
         </button>
       {/each}
+      <button
+        class="chip"
+        class:sel={labels}
+        aria-pressed={labels}
+        disabled={status !== 'ready' || project.performers.length === 0}
+        onclick={() => {
+          labels = !labels;
+          scene?.setLabels(labels);
+        }}
+        data-testid="view3d-labels"
+      >
+        {t('view3d.labels')}
+      </button>
     </div>
     <button class="chip close" aria-label={t('view3d.close')} onclick={onclose} data-testid="view3d-close">
       ×

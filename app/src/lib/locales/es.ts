@@ -11,6 +11,7 @@ export const es: Record<string, string> = {
   'view3d.drone': 'Dron',
   'view3d.foot': 'A pie',
   'view3d.free': 'Libre',
+  'view3d.labels': 'Nombres',
   'view3d.close': 'Cerrar vista 3D',
   'view3d.who': 'Ver como',
   'view3d.hint': 'Un dedo gira, dos dedos acercan y mueven.',

@@ -35,6 +35,7 @@ Open source marching band drill (choreography) editor. It runs in the browser as
 **3D view**
 
 - From the stands, a drone, on foot (first person, looking where the performer walks) or a free camera.
+- Performers are drawn as marching band members with their own instrument (trumpet, trombone, baritone, sousaphone, sax, clarinet, flute, lyre, snare, bass drum, cymbals, tenors, color guard flag, baton twirler and drum major), in their section colour. They march in step with the counts (knees up while marking time) and wave their flags. Optional name labels; reduced motion keeps them still.
 
 **Sharing and files**
 
@@ -89,7 +90,7 @@ app/                    Vite root (base /compas/app/)
       geometry, coords, snap, shapes, templates, assign, animation, tempo, collisions ...  pure logic (unit tested)
       editorState.svelte.ts  editor store: selection, undo/redo history, playback clock
       venueRenderer.ts, sceneRenderer.ts  Canvas 2D drawing
-      view3d/             three.js scene and camera maths (cameraRig.ts is pure and tested)
+      view3d/             three.js scene, procedural figures and instruments (figureGeometry.ts), camera and pose maths (cameraRig.ts, figurePose.ts are pure and tested)
       compasFile.ts       .compas pack/unpack, validation and sanitizing
       shareCodec.ts       share-link encoder/decoder
       sheets.ts, exportPdf.ts  coordinate sheets and overview PDFs
