@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import type { AnalysisClient } from '../lib/analysisClient';
   import type { EditorStore } from '../lib/editorState.svelte';
   import { center, dist, type Pt } from '../lib/geometry';
   import { newId, venueSize } from '../lib/model';
   import { clampPoint } from '../lib/snap';
+  import { collideSettingsOf } from '../lib/collisions';
+  import { pairsWithin } from '../lib/spatialHash';
   import { defaultTemplateShape, shapeTargets, templateFrame, type ShapeState } from '../lib/shapeTool';
   import { ASSIGN_MODES, assignTargets, type AssignMode } from '../lib/shapeApply';
   import { templateStore, type StoredTemplate } from '../lib/storage';
@@ -50,6 +52,22 @@
   const list = $derived(group === 'custom' || group === 'text' ? [] : all.filter((x) => x.group === group));
   const frame = $derived(shape?.kind === 'template' ? templateFrame(shape) : null);
   const textTpl = $derived(textTemplate(text));
+  /** Performers that would end closer to someone than the review's minimum distance at the current size. */
+  const tight = $derived.by(() => {
+    if (!shape || shape.kind !== 'template' || n < 2) return { n: 0, d: 0 };
+    const { w, h } = venueSize(store.project.venue);
+    const pts = shapeTargets(shape, n, store.project.settings.snap, w, h);
+    const d = collideSettingsOf(store.project).minDist;
+    const bad: Record<number, true> = {};
+    for (const [i, j] of pairsWithin(
+      pts.map((p) => p.x),
+      pts.map((p) => p.y),
+      d,
+    )) {
+      bad[i] = bad[j] = true;
+    }
+    return { n: Object.keys(bad).length, d };
+  });
 
   onMount(() => {
     if (shape && shape.kind !== 'template') shape = null;
@@ -95,7 +113,8 @@
   }
   $effect(() => {
     // the word is drawn as it is typed
-    if (group === 'text' && textTpl) useText();
+    // only the word (or the tab) redraws it: reading `shape` here would undo every width, angle and handle edit
+    if (group === 'text' && textTpl) untrack(useText);
   });
 
   function setWidth(w: number) {
@@ -272,6 +291,9 @@
         <span>{t('tpl.fill')}</span>
       </label>
     {/if}
+    {#if tight.n > 0}
+      <p class="warn" role="status" data-testid="tpl-tight">{t('tpl.tight', { n: tight.n, d: tight.d })}</p>
+    {/if}
     <label class="field">
       <span>{t('tpl.assign')}</span>
       <select bind:value={mode} data-testid="tpl-assign">
@@ -344,6 +366,10 @@
   .cell.sel {
     border-color: var(--gold);
     color: var(--gold-text);
+  }
+  .warn {
+    margin: 0;
+    color: var(--danger-text);
   }
   .custom {
     list-style: none;

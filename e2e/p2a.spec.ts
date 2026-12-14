@@ -444,3 +444,125 @@ test.describe('template placement by touch', () => {
     expect(Math.abs(cx - s2.pts[0].x)).toBeLessThan(8);
   });
 });
+
+test.describe('QA regressions', () => {
+  test('a dot walking out of the venue is listed once; stride items jump inside their move', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto('/compas/app/');
+    await page.evaluate(() => localStorage.setItem('compas.lang', 'es'));
+    await page.reload();
+    await page.waitForTimeout(500);
+    const id = 'qa-out-' + Date.now();
+    await page.evaluate(async (pid) => {
+      const performers = [0, 1].map((i) => ({ id: `p${i}`, label: `P${i}`, color: '#fff', section: 's' }));
+      const set = (n: number, counts: number, p0: Pt, p1: Pt) => ({
+        id: `s${n}`,
+        name: `Set ${n}`,
+        counts,
+        hold: 0,
+        positions: { p0, p1 },
+      });
+      const project = {
+        schemaVersion: 4,
+        id: pid,
+        name: 'Out',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        venue: { type: 'stage', width: 48, depth: 32 },
+        sections: [{ id: 's', name: 'S', prefix: 'P', color: '#fff' }],
+        performers,
+        sets: [
+          set(1, 16, { x: 10, y: 10 }, { x: 10, y: 20 }),
+          // p0 walks out of the stage and stays there; p1 runs 30 steps in 16 counts
+          set(2, 16, { x: 60, y: 10 }, { x: 40, y: 20 }),
+        ],
+        music: { offset: 0, countUnit: 1, segments: [{ startMeasure: 1, bpm: 120, beatsPerMeasure: 4 }] },
+        settings: { showGrid: true, snap: 'step', showGhost: true, showPaths: true, tempo: 120, easing: 'none' },
+      };
+      await new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('compas');
+        req.onsuccess = () => {
+          const tx = req.result.transaction('projects', 'readwrite');
+          tx.objectStore('projects').put(project);
+          tx.oncomplete = () => {
+            req.result.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+        req.onerror = () => reject(req.error);
+      });
+    }, id);
+    await page.goto(`/compas/app/#/p/${id}`);
+    await page.waitForFunction(() => '__compas' in window);
+    await expect.poll(async () => (await issues(page)).length).toBe(3); // venue + two long steps
+    const iss = await issues(page);
+    expect(iss.filter((i) => i.kind === 'venue')).toHaveLength(1);
+    expect(new Set((iss as unknown as { key: string }[]).map((i) => i.key)).size).toBe(3);
+    await page.getByTestId('open-review').click();
+    await expect(page.getByTestId('review-item')).toHaveCount(3);
+    await page.getByTestId('review-filter-stride').click();
+    await page.getByTestId('review-item').first().click();
+    expect((await state(page)).curSet).toBe(1); // inside the move into set 2, not parked on set 1
+    expect(errors).toEqual([]);
+  });
+
+  test('a tight word never stacks two performers; the warning shows when they would be closer than the minimum', async ({
+    page,
+  }) => {
+    await openProject(page, 'field');
+    await addPerformers(page, 48, 'trumpet', true);
+    await select(page, await idsOf(page));
+    await page.getByTestId('open-templates').click();
+    await page.getByTestId('tpl-group-text').click();
+    await page.getByTestId('tpl-text').fill('2026');
+    await page.getByTestId('tpl-width').fill('6');
+    await page.getByTestId('tpl-width').blur();
+    await page.getByTestId('tpl-apply').click();
+    await expect(page.getByTestId('tpl-apply')).toBeHidden();
+    const pos = Object.values((await state(page)).positions);
+    expect(new Set(pos.map((p) => `${p.x},${p.y}`)).size).toBe(48);
+    // a bigger minimum distance than the grid: the sheet says so
+    await select(page, await idsOf(page));
+    await page.getByTestId('open-review').click();
+    await page.getByTestId('review-min').fill('1.5');
+    await page.getByTestId('review-min').blur();
+    await page.getByTestId('open-templates').click();
+    await page.getByTestId('tpl-star').click();
+    await page.getByTestId('tpl-width').fill('8');
+    await page.getByTestId('tpl-width').blur();
+    await expect(page.getByTestId('tpl-tight')).toBeVisible();
+    await page.getByTestId('tpl-width').fill('120');
+    await page.getByTestId('tpl-width').blur();
+    await expect(page.getByTestId('tpl-tight')).toBeHidden();
+  });
+
+  test('in the text tab, width and rotation edits stick (they used to snap back to the suggested size)', async ({
+    page,
+  }) => {
+    await openProject(page, 'field');
+    await addPerformers(page, 30, 'trumpet', true);
+    await select(page, await idsOf(page));
+    await page.getByTestId('open-templates').click();
+    await page.getByTestId('tpl-group-text').click();
+    await page.getByTestId('tpl-text').fill('NGL');
+    await expect.poll(async () => (await shape(page))?.tpl?.id).toBe('text:NGL');
+    await page.getByTestId('tpl-width').fill('44');
+    await page.getByTestId('tpl-width').blur();
+    await page.getByTestId('tpl-angle').fill('30');
+    await page.getByTestId('tpl-angle').blur();
+    await page.waitForTimeout(300);
+    const sh = (await shape(page))!;
+    expect(Math.hypot(sh.pts[1].x - sh.pts[0].x, sh.pts[1].y - sh.pts[0].y)).toBeCloseTo(22, 1);
+    expect((Math.atan2(sh.pts[1].y - sh.pts[0].y, sh.pts[1].x - sh.pts[0].x) * 180) / Math.PI).toBeCloseTo(30, 1);
+    // typing more letters redraws the word but keeps the place and rotation
+    await page.getByTestId('tpl-text').fill('NGL 26');
+    await expect.poll(async () => (await shape(page))?.tpl?.id).toBe('text:NGL 26');
+    const sh2 = (await shape(page))!;
+    expect(sh2.pts[0]).toEqual(sh.pts[0]);
+    expect((Math.atan2(sh2.pts[1].y - sh2.pts[0].y, sh2.pts[1].x - sh2.pts[0].x) * 180) / Math.PI).toBeCloseTo(30, 1);
+  });
+});

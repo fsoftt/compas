@@ -444,6 +444,7 @@ export const es: Record<string, string> = {
   'tpl.assign.minmax': 'Equilibrada (el recorrido más largo, el más corto)',
   'tpl.assign.sections': 'Mantener secciones juntas',
   'tpl.avoidCross': 'Evitar cruces de caminos',
+  'tpl.tight': 'Con este tamaño {n} intérpretes quedarían a menos de {d} pasos de otro. Haz la figura más ancha.',
   'tpl.apply': 'Aplicar',
   'tpl.applying': 'Calculando…',
   'tpl.cancel': 'Cancelar',

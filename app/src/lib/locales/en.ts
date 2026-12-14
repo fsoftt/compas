@@ -440,6 +440,7 @@ export const en: Record<string, string> = {
   'tpl.assign.minmax': 'Balanced (shortest longest walk)',
   'tpl.assign.sections': 'Keep sections together',
   'tpl.avoidCross': 'Avoid crossing paths',
+  'tpl.tight': 'At this size {n} performers would end less than {d} steps from another. Make the shape wider.',
   'tpl.apply': 'Apply',
   'tpl.applying': 'Working…',
   'tpl.cancel': 'Cancel',
