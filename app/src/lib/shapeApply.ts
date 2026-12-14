@@ -34,8 +34,8 @@ export async function assignTargets(
       mode === 'sections' ? ids.map((id) => project.performers.find((p) => p.id === id)?.section) : undefined,
   };
   const result = await client.assign(
-    ids.map((id) => current[id]),
-    pts,
+    ids.map((id) => ({ x: current[id].x, y: current[id].y })),
+    pts.map((p) => ({ x: p.x, y: p.y })),
     opts,
   );
   ids.forEach((id, i) => (out[id] = pts[result[i]]));
