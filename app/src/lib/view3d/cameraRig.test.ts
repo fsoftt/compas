@@ -128,3 +128,13 @@ describe('figures', () => {
     expect(stepBob(0.5, 0)).toBe(0);
   });
 });
+
+describe('street', () => {
+  it('keeps the stand camera on the sidewalk and the drone above the roofs', () => {
+    const street = { ...f, sidewalkZ: 7 };
+    const p = standPose(street);
+    expect(p.pos.z).toBe(7);
+    expect(p.pos.x).toBeLessThan(street.center.x);
+    expect(dronePose(street, 0).pos.y).toBeGreaterThanOrEqual(32);
+  });
+});

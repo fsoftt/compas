@@ -38,6 +38,8 @@ export interface Framing {
   aspect: number;
   /** Vertical field of view (degrees). */
   fov: number;
+  /** Street: buildings stand beyond this z, so the stand camera must stay on the sidewalk (m). */
+  sidewalkZ?: number;
 }
 
 /** Distance at which a half-extent `half` (m) fills the view across an angle `fovRad`. */
@@ -49,6 +51,15 @@ export function standPose(f: Framing): Pose {
   const el = 0.5; // elevation of the line of sight (rad)
   const v = (f.fov * Math.PI) / 180;
   const d = Math.max(14, fitDist(f.halfX * 1.12, hfovOf(f)), fitDist(f.halfZ * 1.3 + 4, v) * 1.1);
+  if (f.sidewalkZ !== undefined) {
+    // along the street from the sidewalk, a little above the heads
+    const along = Math.max(18, fitDist(f.halfX * 1.1, hfovOf(f)) * 0.9);
+    return {
+      pos: v3(f.center.x - along, f.center.y + 8, f.sidewalkZ),
+      look: { ...f.center },
+      fov: f.fov,
+    };
+  }
   return {
     pos: v3(f.center.x, f.center.y + d * Math.sin(el) + 2, f.center.z + d * Math.cos(el) + f.halfZ),
     look: { ...f.center },
@@ -60,7 +71,7 @@ export function standPose(f: Framing): Pose {
 export function dronePose(f: Framing, t: number, drift = true): Pose {
   const v = (f.fov * Math.PI) / 180;
   const h = Math.max(
-    18,
+    f.sidewalkZ !== undefined ? 32 : 18,
     fitDist(Math.max(f.halfX, f.halfZ * 0.2) * 1.12, hfovOf(f)),
     fitDist(f.halfZ * 1.15, v),
   );

@@ -346,7 +346,7 @@
   .who {
     position: absolute;
     left: 8px;
-    top: 64px;
+    bottom: 8px;
     padding: 8px 10px;
     display: flex;
     gap: 8px;

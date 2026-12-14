@@ -267,7 +267,7 @@ export class Scene3D {
     } else {
       ground(Math.max(W, H) * 6, '#14131d');
       // raised platform, back wall and wings
-      box(W + 2, 0.8, H + 2, '#2c2418', 0, -0.4, 0);
+      box(W + 2, 0.8, H + 2, '#2c2418', 0, -0.42, 0);
       box(W + 2, 7, 0.6, '#262338', 0, 3.5, -(H / 2 + 0.7));
       box(0.6, 7, H + 1, '#1f1c2e', -(W / 2 + 0.7), 3.5, 0);
       box(0.6, 7, H + 1, '#1f1c2e', W / 2 + 0.7, 3.5, 0);
@@ -343,6 +343,7 @@ export class Scene3D {
       halfZ: Math.max(6, (z1 - z0) / 2 + 3),
       aspect: 1,
       fov: 50,
+      ...(project.venue.type === 'street' ? { sidewalkZ: this.venueH / 2 + 2.4 } : {}),
     };
   }
 
