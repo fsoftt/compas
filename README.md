@@ -48,12 +48,12 @@ Open source marching band drill (choreography) editor. It runs in the browser as
 
 ## Screenshots
 
-| Editor (field) | Phone | 3D view |
-| --- | --- | --- |
+| Editor (field)                               | Phone                                       | 3D view                             |
+| -------------------------------------------- | ------------------------------------------- | ----------------------------------- |
 | ![Editor](docs/screenshots/editor-field.png) | ![Phone](docs/screenshots/phone-editor.png) | ![3D](docs/screenshots/view-3d.png) |
 
-| Collision review | Templates | Share viewer |
-| --- | --- | --- |
+| Collision review                       | Templates                                    | Share viewer                           |
+| -------------------------------------- | -------------------------------------------- | -------------------------------------- |
 | ![Review](docs/screenshots/review.png) | ![Templates](docs/screenshots/templates.png) | ![Viewer](docs/screenshots/viewer.png) |
 
 ## Development

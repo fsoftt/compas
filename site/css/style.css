@@ -215,17 +215,34 @@ article p {
 figure {
   margin: 0;
 }
-.teaser3d img {
+.shots {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: 1fr;
+}
+.shots img {
   width: 100%;
   height: auto;
   display: block;
   border-radius: 16px;
   border: 1px solid var(--line);
+  background: var(--surface);
 }
-.teaser3d figcaption {
+.shots figcaption {
   color: var(--muted);
   text-align: center;
   margin-top: 8px;
+}
+.shots.phones {
+  margin-top: 18px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 640px;
+  margin-inline: auto;
+}
+@media (min-width: 760px) {
+  .shots:not(.phones) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .credit {
   color: var(--muted);
