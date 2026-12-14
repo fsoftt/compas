@@ -144,8 +144,14 @@ test('mixed band: marking time moves the legs (pose data), reduced motion keeps 
   // the pose the shader was fed, not pixels: reliable on any GPU / device
   const pose = async (count: number) => {
     await seek(page, count);
-    await expect.poll(() => hook(page, (v) => v.frames())).toBeGreaterThan(0);
-    await page.waitForTimeout(300);
+    // wait until a frame has been stepped for this count (phase = pi * count + a tiny per-figure offset)
+    // and the walk blend has settled back to marking time
+    await expect
+      .poll(async () => {
+        const p = await page.evaluate((i) => (window as unknown as W).__view3d!.pose(i), id);
+        return !!p && Math.abs(p.phase - Math.PI * count) < 0.4 && p.walk < 0.01;
+      })
+      .toBe(true);
     return page.evaluate((i) => (window as unknown as W).__view3d!.pose(i), id);
   };
   const a = (await pose(0))!;
