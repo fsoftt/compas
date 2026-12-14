@@ -1,5 +1,7 @@
 <script lang="ts">
+  import type { AnalysisClient } from '../lib/analysisClient';
   import type { EditorStore } from '../lib/editorState.svelte';
+  import { ASSIGN_MODES, assignTargets, isOptimal, type AssignMode } from '../lib/shapeApply';
   import { center } from '../lib/geometry';
   import {
     currentSpacing,
@@ -18,16 +20,20 @@
     shape = $bindable(),
     getView,
     canvasSize,
+    client,
     onclose,
   }: {
     store: EditorStore;
     shape: ShapeState | null;
     getView: () => View;
     canvasSize: () => { w: number; h: number };
+    client: AnalysisClient;
     onclose: () => void;
   } = $props();
 
-  let order = $state<'selection' | 'label'>('selection');
+  let order = $state<AssignMode>('selection');
+  let avoid = $state(false);
+  let busy = $state(false);
   const n = $derived(store.selection.length);
   const kinds: ShapeKind[] = ['line', 'block', 'arc', 'circle'];
 
@@ -42,19 +48,25 @@
     shape = defaultShape(kind, c, Math.max(2, n), shape?.spacing ?? 2);
   }
   $effect(() => {
-    if (!shape) start('line');
+    if (!shape || shape.kind === 'template') start('line');
   });
 
   const spacing = $derived(shape ? Math.round(currentSpacing(shape, n) * 100) / 100 : 2);
 
-  function apply() {
-    if (!shape || !n) return;
-    const ids = store.orderedSelection(order);
+  async function apply() {
+    if (!shape || !n || busy) return;
+    const ids = store.orderedSelection(order === 'label' ? 'label' : 'selection');
     const { w, h } = venueSize(store.project.venue);
     const pts = shapeTargets(shape, ids.length, store.project.settings.snap, w, h);
-    store.moveTo(Object.fromEntries(ids.map((id, i) => [id, pts[i]])), 'shape');
-    shape = null;
-    onclose();
+    busy = true;
+    try {
+      const targets = await assignTargets(client, store.project, store.positions(), ids, pts, order, avoid);
+      store.moveTo(targets, 'shape');
+      shape = null;
+      onclose();
+    } finally {
+      busy = false;
+    }
   }
   function cancel() {
     shape = null;
@@ -100,16 +112,25 @@
       {/if}
       <label class="field">
         <span>{t('shape.order')}</span>
-        <select bind:value={order}>
-          <option value="selection">{t('shape.order.selection')}</option>
-          <option value="label">{t('shape.order.label')}</option>
+        <select bind:value={order} data-testid="shape-assign">
+          {#each ASSIGN_MODES as m (m)}
+            <option value={m}>
+              {t(m === 'selection' || m === 'label' ? `shape.order.${m}` : `tpl.assign.${m}`)}
+            </option>
+          {/each}
         </select>
       </label>
+      {#if isOptimal(order)}
+        <label class="check">
+          <input type="checkbox" bind:checked={avoid} data-testid="shape-avoid" />
+          <span>{t('tpl.avoidCross')}</span>
+        </label>
+      {/if}
     </div>
   {/if}
   <div class="btns">
     <button class="btn" onclick={cancel} data-testid="shape-cancel">{t('common.cancel')}</button>
-    <button class="btn primary" disabled={!n} onclick={apply} data-testid="shape-apply">
+    <button class="btn primary" disabled={!n || busy} onclick={apply} data-testid="shape-apply">
       {t('shape.apply')}
     </button>
   </div>

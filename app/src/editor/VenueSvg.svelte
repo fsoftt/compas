@@ -3,6 +3,7 @@
   import type { Pt, Rect } from '../lib/geometry';
   import type { Venue } from '../lib/model';
   import { arrowHead, DOT_R, INK, venuePrims } from '../lib/venueDraw';
+  import { t } from '../lib/settings.svelte';
 
   export interface SvgDot {
     x: number;
@@ -22,7 +23,7 @@
     label = '',
   }: { venue: Venue; win: Rect; dots: SvgDot[]; from?: Pt | null; ctrl?: Pt; label?: string } = $props();
 
-  const prims = $derived(venuePrims(venue, win, true));
+  const prims = $derived(venuePrims(venue, win, true, t('venue.audienceFront')));
   const hl = $derived(dots.find((d) => d.hl));
   // keep dots readable on long venues: radius grows when the window is wide
   const r = $derived(Math.max(DOT_R, win.w / 70));
@@ -70,6 +71,18 @@
         stroke-width={p.sw}
         stroke-dasharray={p.dash?.join(' ')}
       />
+    {:else if p.k === 'text'}
+      <text
+        x={p.x}
+        y={p.y}
+        font-size={p.size}
+        fill={p.fill}
+        text-anchor="middle"
+        font-family="sans-serif"
+        font-weight="600"
+      >
+        {p.s}
+      </text>
     {/if}
   {/each}
   {#each dots.filter((d) => !d.hl) as d, i (i)}

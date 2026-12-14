@@ -3,6 +3,7 @@ import { formatReadout, readout, type Readout } from './coords';
 import type { Pt } from './geometry';
 import type { PathKind, Performer, Project } from './model';
 import { compileTempo, formatMeasure, setMeasures } from './tempo';
+import { translate } from './i18n';
 
 type T = (key: string, params?: Record<string, string | number>) => string;
 
@@ -113,5 +114,12 @@ export function performerSubtitle(p: Project, pf: Performer, t: T): string {
   const sec = p.sections.find((s) => s.id === pf.section)?.name;
   const inst = pf.instrument ? t(`inst.${pf.instrument}`) : '';
   const instName = inst === `inst.${pf.instrument}` ? (pf.instrument ?? '') : inst;
-  return [instName, sec ?? ''].filter((x, i, a) => x && a.indexOf(x) === i).join(' · ');
+  // the section is usually named after the instrument (stored in the language it was created in):
+  // show it only when it adds something, in either language
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const names = pf.instrument
+    ? [instName, translate('es', `inst.${pf.instrument}`), translate('en', `inst.${pf.instrument}`)]
+    : [];
+  const secShown = sec && !names.some((n) => same(n, sec)) ? sec : '';
+  return [instName, secShown].filter((x, i, a) => x && a.indexOf(x) === i).join(' · ');
 }

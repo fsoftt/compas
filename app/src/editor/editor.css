@@ -514,3 +514,26 @@
 .editor-root .opts input[type='range'] {
   min-height: 44px;
 }
+.editor-root .chip .issue {
+  color: var(--danger-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.editor-root .tbtn {
+  position: relative;
+}
+.editor-root .tbtn .tbadge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--crimson-strong);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}

@@ -13,7 +13,7 @@ export const INK = '#1b1b24';
 const EZ = 10 * STEPS_PER_YARD;
 
 /** Venue floor: lines and marks, in print colors. `window` limits what is emitted (long streets). */
-export function venuePrims(venue: Venue, window?: Rect, simple = false): Prim[] {
+export function venuePrims(venue: Venue, window?: Rect, simple = false, frontLabel?: string): Prim[] {
   const { w, h } = venueSize(venue);
   const x0 = window ? Math.max(0, Math.floor(window.x)) : 0;
   const x1 = window ? Math.min(w, Math.ceil(window.x + window.w)) : w;
@@ -56,6 +56,12 @@ export function venuePrims(venue: Venue, window?: Rect, simple = false): Prim[] 
     out.push({ k: 'line', x1: w / 2, y1: 0, x2: w / 2, y2: h, stroke: '#8d82c4', sw: 0.3, dash: [3, 3] });
     out.push({ k: 'line', x1: 0, y1: h / 2, x2: w, y2: h / 2, stroke: '#8d82c4', sw: 0.3, dash: [3, 3] });
     out.push({ k: 'rect', x: 0, y: 0, w, h, stroke: '#6b5fb0', sw: 0.6 });
+    // the audience sits at the bottom (y grows toward it): a thick front edge and its name
+    out.push({ k: 'rect', x: 0, y: h - 0.9, w, h: 0.9, fill: '#8d82c4' });
+    if (frontLabel) {
+      const size = Math.max(1.6, Math.min(3.2, w / 14));
+      out.push({ k: 'text', x: w / 2, y: h - 0.9 - size * 0.75, s: frontLabel, size, fill: '#4b3f94' });
+    }
   }
   return out;
 }

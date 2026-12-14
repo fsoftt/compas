@@ -30,13 +30,18 @@
   import { EditorStore } from '../lib/editorState.svelte';
   import { Interaction, type Tool } from '../lib/interaction';
   import { shapeTargets, controlPoints, type ShapeState } from '../lib/shapeTool';
+  import { AnalysisClient } from '../lib/analysisClient';
+  import { CollideController } from '../lib/collideController.svelte';
+  import { collideSettingsOf, pairKey, type Issue } from '../lib/collisions';
+  import { pairsWithin } from '../lib/spatialHash';
   import { formatReadout, readout } from '../lib/coords';
   import { selectionHandles } from '../lib/hit';
   import { bounds, type Pt, type Rect } from '../lib/geometry';
 
   let { id }: { id: string } = $props();
 
-  type Sheet = 'performers' | 'transform' | 'shapes' | 'path' | 'view' | 'music' | null;
+  type Sheet =
+    'performers' | 'transform' | 'shapes' | 'templates' | 'path' | 'review' | 'view' | 'music' | null;
 
   let store = $state<EditorStore>();
   let canvas = $state<HTMLCanvasElement>();
@@ -52,6 +57,8 @@
     go(`#/p/${store.project.id}/sheet${pid ? `/${encodeURIComponent(pid)}` : ''}`);
   }
   let shape = $state<ShapeState | null>(null);
+  const client = new AnalysisClient();
+  let collide = $state<CollideController>();
   let view: View = { scale: 1, ox: 0, oy: 0, rot: 0 };
   let size = { w: 0, h: 0 };
   let fitted = false;
@@ -130,14 +137,56 @@
       selBox = bounds(store.selection.filter((i) => pos[i]).map((i) => override?.[i] ?? pos[i]));
     }
     let shapeInput = null;
-    if (shape && sheet === 'shapes') {
+    if (shape && (sheet === 'shapes' || sheet === 'templates')) {
       const { w, h } = venueSize(p.venue);
       shapeInput = {
         points: shapeTargets(shape, store.selection.length, p.settings.snap, w, h),
         controls: controlPoints(shape),
       };
     }
+    // collisions: ring every pair that is closer than the minimum right now (dragging, scrubbing, playing)
+    let rings: Pt[] | undefined;
+    if (p.settings.collideLive !== false && pj.performers.length > 1) {
+      const cfg = collideSettingsOf(pj);
+      const now = override ? { ...pj.sets[curSet].positions, ...override } : pj.sets[curSet].positions;
+      const ids = pj.performers.map((x) => x.id).filter((id) => now[id]);
+      const pairs = pairsWithin(
+        ids.map((id) => now[id].x),
+        ids.map((id) => now[id].y),
+        cfg.minDist,
+      );
+      const seen: Record<string, true> = {};
+      rings = [];
+      for (const [i, j] of pairs) {
+        if (cfg.ignore.has(pairKey(ids[i], ids[j]))) continue;
+        for (const id of [ids[i], ids[j]]) {
+          if (!seen[id]) {
+            seen[id] = true;
+            rings.push(now[id]);
+          }
+        }
+      }
+    }
+    let pulse: { x: number; y: number; k: number } | null = null;
+    const fl = collide?.flash;
+    if (fl) {
+      const left = fl.until - performance.now();
+      if (left > 0) {
+        pulse = { x: fl.x, y: fl.y, k: 1 - left / 2200 };
+        schedule();
+      }
+    }
+    let fixPreview: { a: Pt; b: Pt; ctrl: Pt } | null = null;
+    const fx = collide?.fix;
+    if (fx) {
+      const a = pj.sets[fx.fix.setIndex - 1]?.positions[fx.fix.id];
+      const b = pj.sets[fx.fix.setIndex]?.positions[fx.fix.id];
+      if (a && b) fixPreview = { a, b, ctrl: fx.fix.ctrl };
+    }
     drawScene(ctx, view, devicePixelRatio, pal, {
+      rings,
+      pulse,
+      fixPreview,
       performers: pj.performers,
       set: pj.sets[curSet],
       prevSet: curSet > 0 ? pj.sets[curSet - 1] : undefined,
@@ -243,6 +292,28 @@
         schedule();
       },
       shape: () => (shape ? $state.snapshot(shape) : null),
+      /** Collision review: current issues and a way to force and time a full analysis. */
+      collide: {
+        issues: () => $state.snapshot(collide?.issues ?? []),
+        stats: () => ({
+          runs: collide?.runs ?? 0,
+          busy: collide?.busy ?? false,
+          ms: collide?.lastMs ?? 0,
+          recomputed: collide?.lastRecomputed ?? 0,
+        }),
+        runNow: async (force = true) => {
+          const t0 = performance.now();
+          const r = await collide!.run(force);
+          return {
+            wall: performance.now() - t0,
+            ms: r?.ms ?? 0,
+            recomputed: r?.recomputed ?? 0,
+            count: r?.issues.length ?? 0,
+          };
+        },
+        flash: () => (collide?.flash ? { ...collide.flash } : null),
+        fix: () => (collide?.fix ? $state.snapshot(collide.fix) : null),
+      },
       /** Rotate / scale handles of a multi-selection (page coordinates) and whether they are active. */
       selectionHandles: () => {
         const b = store!.selectionBounds();
@@ -390,6 +461,8 @@
       offInter?.();
       player?.stop();
       ctl?.dispose();
+      collide?.dispose();
+      client.dispose();
       engine.close();
       cancelAnimationFrame(raf);
       void store?.flush();
@@ -417,7 +490,7 @@
       pause: () => s.pause(),
       ctrlHandles: () => s.ctrlHandles(),
       transformHandles: () => sheet !== 'path',
-      getShape: () => (sheet === 'shapes' ? shape : null),
+      getShape: () => (sheet === 'shapes' || sheet === 'templates' ? shape : null),
       setShape: (sh) => {
         shape = sh;
         schedule();
@@ -448,7 +521,8 @@
   });
   // no editing sheets while playing or between sets
   $effect(() => {
-    if (store && !store.editable && sheet && sheet !== 'view' && sheet !== 'music') sheet = null;
+    if (store && !store.editable && sheet && sheet !== 'view' && sheet !== 'music' && sheet !== 'review')
+      sheet = null;
   });
 
   // load the project's saved audio once
@@ -482,6 +556,9 @@
       void store.selection.length;
       void store.curSet;
       void store.selection.join(',');
+      void store.project.settings.collideLive;
+      void collide?.fix;
+      void collide?.flash;
     }
     void shape;
     void sheet;
@@ -502,7 +579,11 @@
   function sheetTargets(): Rect | null {
     if (!store) return null;
     let pts: Pt[];
-    if (sheet === 'shapes' && shape) {
+    if (sheet === 'review') {
+      const f = collide?.flash;
+      return f ? { x: f.x - 3, y: f.y - 3, w: 6, h: 6 } : null;
+    }
+    if ((sheet === 'shapes' || sheet === 'templates') && shape) {
       const { w, h } = venueSize(store.project.venue);
       pts = [
         ...shapeTargets(shape, store.selection.length, store.project.settings.snap, w, h),
@@ -580,8 +661,31 @@
     if (store && size.w) fit();
   });
   $effect(() => {
-    if (sheet !== 'shapes') shape = null;
+    if (sheet !== 'shapes' && sheet !== 'templates') shape = null;
   });
+  // collision review: start with the project, then redo it (debounced, in a worker) after every change
+  $effect(() => {
+    if (!store || collide) return;
+    collide = new CollideController(store, client);
+    store.collide = collide;
+    collide.schedule(true);
+  });
+  $effect(() => {
+    if (!store || !collide) return;
+    void store.rev;
+    collide.schedule();
+  });
+
+  /** Review: go to the set and count of a problem, select who is involved, flash the spot. */
+  function jumpToIssue(i: Issue) {
+    if (!store) return;
+    store.pause();
+    if (i.phase === 'set') store.goSet(i.setIndex);
+    else store.scrubTo(i.tAt);
+    store.select([i.a, ...(i.b ? [i.b] : [])]);
+    collide?.focus(i.x, i.y);
+    void tick().then(revealForSheet);
+  }
 
   const single = $derived(
     store && store.selection.length === 1 ? store.positions()[store.selection[0]] : undefined,
@@ -686,8 +790,24 @@
               bind:shape
               getView={() => view}
               canvasSize={() => size}
+              {client}
               onclose={() => (sheet = null)}
             />
+          {/await}
+        {:else if sheet === 'templates'}
+          {#await import('../editor/TemplatesSheet.svelte') then { default: TemplatesSheet }}
+            <TemplatesSheet
+              {store}
+              bind:shape
+              getView={() => view}
+              canvasSize={() => size}
+              {client}
+              onclose={() => (sheet = null)}
+            />
+          {/await}
+        {:else if sheet === 'review' && collide}
+          {#await import('../editor/ReviewSheet.svelte') then { default: ReviewSheet }}
+            <ReviewSheet {store} {collide} onjump={jumpToIssue} />
           {/await}
         {:else if sheet === 'path'}
           {#await import('../editor/PathSheet.svelte') then { default: PathSheet }}
@@ -769,6 +889,17 @@
     </button>
     <button
       class="tbtn"
+      class:sel={sheet === 'templates'}
+      disabled={!store?.editable}
+      onclick={() => toggleSheet('templates')}
+      title={t('tool.templates')}
+      aria-label={t('tool.templates')}
+      data-testid="open-templates"
+    >
+      ✦<small>{t('tool.templates')}</small>
+    </button>
+    <button
+      class="tbtn"
       class:sel={sheet === 'path'}
       disabled={!store?.editable}
       onclick={() => toggleSheet('path')}
@@ -777,6 +908,19 @@
       data-testid="open-path"
     >
       ⤳<small>{t('tool.path')}</small>
+    </button>
+    <button
+      class="tbtn"
+      class:sel={sheet === 'review'}
+      onclick={() => toggleSheet('review')}
+      title={t('tool.review')}
+      aria-label={t('tool.review')}
+      data-testid="open-review"
+    >
+      ⚠<small>{t('tool.review')}</small>
+      {#if collide && collide.issues.length}
+        <span class="tbadge" data-testid="review-badge">{collide.issues.length}</span>
+      {/if}
     </button>
     <button
       class="tbtn"

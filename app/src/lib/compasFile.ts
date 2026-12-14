@@ -1,6 +1,7 @@
 import { unzipSync, zipSync, strToU8, strFromU8 } from 'fflate';
 import { migrateProject, SCHEMA_VERSION, venueSize, type Project } from './model';
 import { sanitizeSegments } from './tempo';
+import { MAX_COORD, MAX_COUNTS, MAX_PERFORMERS, MAX_SETS } from './sanitize';
 
 /** `.compas` = a zip with `project.json` ({format, version, project}) and optionally `audio/<file>`. */
 export const COMPAS_EXT = '.compas';
@@ -21,8 +22,6 @@ export const DEFAULT_LIMITS: ImportLimits = {
   maxJson: 32 * 1024 * 1024,
   maxEntries: 8,
 };
-const MAX_PERFORMERS = 5000;
-const MAX_SETS = 2000;
 
 export type ImportErrorCode = 'notZip' | 'noProject' | 'badJson' | 'schema' | 'newer' | 'tooBig' | 'tooMany';
 export class ImportError extends Error {
@@ -55,8 +54,6 @@ export function packCompas(project: Project, audio?: AudioPayload): Uint8Array {
 }
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-const MAX_COORD = 100000;
-const MAX_COUNTS = 999;
 
 /** Copy of parsed JSON without the keys that could reach Object.prototype (`__proto__`, `constructor`, `prototype`). */
 export function stripUnsafeKeys(v: unknown, depth = 0): unknown {
