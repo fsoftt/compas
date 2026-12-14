@@ -31,6 +31,17 @@ const ngl = (): Band => ({
 });
 
 describe('band sanitizer', () => {
+  it('never keeps object-special names as ids or instruments', () => {
+    const [b] = sanitizeBands([
+      JSON.parse(
+        '{"id":"__proto__","name":"X","entries":[{"instrument":"__proto__","count":5},{"instrument":"tuba","count":2}],"pieces":[{"id":"constructor","title":"t","audioId":"__proto__"}]}',
+      ),
+    ]);
+    expect(b.id).not.toBe('__proto__');
+    expect(b.entries.map((e) => e.instrument)).toEqual(['tuba']);
+    expect(b.pieces![0].id).not.toBe('constructor');
+    expect(b.pieces![0].audioId).toBeUndefined();
+  });
   it('caps the total, clips strings and drops junk', () => {
     const [b] = sanitizeBands([
       {

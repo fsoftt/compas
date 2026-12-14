@@ -77,8 +77,11 @@ const COLOR = /^#[0-9a-fA-F]{6}$/;
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const ID = /^[A-Za-z0-9._-]{1,100}$/;
 
+/** Names that are special on plain objects: never used as an id or an instrument key. */
+const RESERVED = new Set(['__proto__', 'constructor', 'prototype', 'toString', 'valueOf', 'hasOwnProperty']);
+
 function cleanId(v: unknown): string {
-  return typeof v === 'string' && ID.test(v) ? v : newId();
+  return typeof v === 'string' && ID.test(v) && !RESERVED.has(v) ? v : newId();
 }
 
 function cleanPiece(r: unknown): BandPiece | undefined {
@@ -97,7 +100,7 @@ function cleanPiece(r: unknown): BandPiece | undefined {
   };
   const composer = str(r.composer, 100);
   if (composer) piece.composer = composer;
-  if (typeof r.audioId === 'string' && ID.test(r.audioId)) piece.audioId = r.audioId;
+  if (typeof r.audioId === 'string' && ID.test(r.audioId) && !RESERVED.has(r.audioId)) piece.audioId = r.audioId;
   if (isObj(r.audio) && fin(r.audio.duration)) {
     piece.audio = {
       name: str(r.audio.name, 120) || 'audio',
@@ -118,7 +121,7 @@ export function sanitizeBand(raw: unknown): Band | undefined {
   for (const e of (Array.isArray(raw.entries) ? raw.entries : []).slice(0, MAX_BAND_ENTRIES * 2)) {
     if (!isObj(e) || entries.length >= MAX_BAND_ENTRIES) continue;
     const instrument = str(e.instrument, 40);
-    if (!instrument || seen.has(instrument)) continue;
+    if (!instrument || RESERVED.has(instrument) || seen.has(instrument)) continue;
     let count = fin(e.count) ? Math.round(e.count) : 0;
     count = Math.max(0, Math.min(MAX_BAND_TOTAL - total, count));
     seen.add(instrument);
