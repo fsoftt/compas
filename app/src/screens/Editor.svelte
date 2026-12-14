@@ -49,6 +49,9 @@
   let tool = $state<Tool>(matchMedia('(pointer: coarse)').matches ? 'pan' : 'select');
   let sheet = $state<Sheet>(null);
   let exporting = $state(false);
+  let sharing = $state(false);
+  /** 3D view open over the canvas. */
+  let view3d = $state(false);
   /** Open "Mi hoja" for the selected performer (after saving, so the sheet sees the latest edits). */
   async function openMySheet() {
     if (!store) return;
@@ -101,7 +104,7 @@
 
   function draw() {
     raf = 0;
-    if (!canvas || !store || !size.w) return;
+    if (!canvas || !store || !size.w || view3d) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const t0 = performance.now();
@@ -398,6 +401,10 @@
         return;
       }
       if (e.type === 'keydown' && e.key === 'Escape' && store) {
+        if (view3d) {
+          view3d = false;
+          return;
+        }
         // first Escape closes an open sheet (and hands focus back to its button), then it clears the selection
         if (sheet) {
           const opener = document.querySelector<HTMLElement>(`[data-testid="open-${sheet}"]`);
@@ -693,6 +700,10 @@
   const coord = $derived(
     store && single ? formatReadout(readout(store.project.venue, single.x, single.y), t) : null,
   );
+  // the flat canvas was not drawn while the 3D view covered it
+  $effect(() => {
+    if (!view3d) schedule();
+  });
   const toggleSheet = (s: Exclude<Sheet, null>) => (sheet = sheet === s ? null : s);
 </script>
 
@@ -759,6 +770,19 @@
       </div>
     {/if}
 
+    {#if view3d && store}
+      {#await import('../editor/View3D.svelte') then { default: View3D }}
+        <View3D
+          project={snapshot()}
+          tl={store.tl}
+          time={store.time}
+          playing={store.playing}
+          highlight={store.selection[0]}
+          onclose={() => (view3d = false)}
+        />
+      {/await}
+    {/if}
+
     {#if store && sheet}
       <aside
         class="sheet card"
@@ -820,6 +844,7 @@
               onfit={fit}
               onsheet={() => void openMySheet()}
               onexport={() => (exporting = true)}
+              onshare={() => (sharing = true)}
             />
           {/await}
         {:else if sheet === 'music' && ctl}
@@ -942,6 +967,17 @@
     >
       ☰<small>{t('tool.view')}</small>
     </button>
+    <button
+      class="tbtn"
+      class:sel={view3d}
+      aria-pressed={view3d}
+      onclick={() => (view3d = !view3d)}
+      title={t('view3d.toggle')}
+      aria-label={t('view3d.toggle')}
+      data-testid="open-3d"
+    >
+      ◈<small>3D</small>
+    </button>
   </div>
 
   <div class="timearea">
@@ -952,6 +988,16 @@
     {#if store}<SetsStrip {store} />{/if}
   </div>
 </section>
+
+{#if sharing && store}
+  {#await import('./ShareDialog.svelte') then { default: ShareDialog }}
+    <ShareDialog
+      project={$state.snapshot(store.project) as Project}
+      performerId={store.selection.length === 1 ? store.selection[0] : undefined}
+      onclose={() => (sharing = false)}
+    />
+  {/await}
+{/if}
 
 {#if exporting && store}
   {#await import('./ExportDialog.svelte') then { default: ExportDialog }}
