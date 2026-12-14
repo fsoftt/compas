@@ -38,6 +38,17 @@ type V3 = {
   fps(): number;
   frames(): number;
   lod(): { hi: number; lo: number };
+  pose(id: string):
+    | {
+        walk: number;
+        phase: number;
+        yaw: number;
+        x: number;
+        z: number;
+        left: { thigh: number; knee: number };
+        right: { thigh: number; knee: number };
+      }
+    | undefined;
   inspect(id: string, d: number, th?: number, h?: number, ly?: number, solo?: boolean): void;
   setMode(m: string): void;
   reduced: boolean;
@@ -120,12 +131,9 @@ test('names toggle adds one draw call and goes away again', async ({ page }) => 
   await expect.poll(async () => (await hook(page, (v) => v.stats())).textures).toBe(tex);
 });
 
-test('mixed band: marking time moves the legs, reduced motion keeps a still pose', async ({
+test('mixed band: marking time moves the legs (pose data), reduced motion keeps a still pose', async ({
   page,
-  browser,
 }) => {
-  test.skip(test.info().project.name === 'mobile', 'pixel comparison of the legs is checked on desktop');
-  void browser;
   await openProject(page, 'field', 'Paso');
   await addPerformers(page, 1, 'guard');
   await addPerformers(page, 1, 'trumpet');
@@ -133,19 +141,21 @@ test('mixed band: marking time moves the legs, reduced motion keeps a still pose
   const id = (await state(page)).performers[1].id;
   await page.getByTestId('open-3d').click();
   await expect(page.getByTestId('view3d-canvas')).toBeVisible();
-  const cv = page.getByTestId('view3d-canvas');
-  const shot = async (count: number) => {
+  // the pose the shader was fed, not pixels: reliable on any GPU / device
+  const pose = async (count: number) => {
     await seek(page, count);
-    await page.evaluate((i) => (window as unknown as W).__view3d!.inspect(i, 2.8, 0.9, 1.0, 0.7, true), id);
-    await page.waitForTimeout(500);
-    return (await cv.screenshot()).toString('base64');
+    await expect.poll(() => hook(page, (v) => v.frames())).toBeGreaterThan(0);
+    await page.waitForTimeout(300);
+    return page.evaluate((i) => (window as unknown as W).__view3d!.pose(i), id);
   };
-  await shot(0); // warm up: camera, hint, textures
-  const a = await shot(0);
-  const b = await shot(0.5);
-  expect(a).not.toBe(b); // a knee is up on the half count
-  const c = await shot(0);
-  expect(c).toBe(a); // and it is a pure function of the count
+  const a = (await pose(0))!;
+  const b = (await pose(0.5))!;
+  const c = (await pose(0))!;
+  expect(a.walk).toBeLessThan(0.05); // standing in place: marking time
+  const legs = (p: typeof a) => [p.left.thigh, p.left.knee, p.right.thigh, p.right.knee];
+  expect(legs(b)).not.toEqual(legs(a)); // a knee is up on the half count
+  expect(Math.max(b.left.knee, b.right.knee)).toBeGreaterThan(0.5);
+  expect(legs(c)).toEqual(legs(a)); // and it is a pure function of the count
 });
 
 test('reduced motion: the figures stand still whatever the count', async ({ page }) => {

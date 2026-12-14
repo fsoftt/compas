@@ -137,7 +137,14 @@
       return { d: Math.hypot(a.x - b.x, a.y - b.y), c: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
     };
     const down = (e: PointerEvent) => {
-      cv.setPointerCapture(e.pointerId);
+      // a new first finger starts a new gesture: a pointer whose up/cancel never arrived (palm, system
+      // gesture, lost capture) must not leave us stuck in two-finger pinch/pan with a single finger down
+      if (e.isPrimary) pts.clear();
+      try {
+        cv.setPointerCapture(e.pointerId);
+      } catch {
+        /* the pointer is gone already; still track it */
+      }
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       moved = 0;
       if (pts.size === 2) {
@@ -181,6 +188,7 @@
     cv.addEventListener('pointermove', move);
     cv.addEventListener('pointerup', up);
     cv.addEventListener('pointercancel', up);
+    cv.addEventListener('lostpointercapture', up);
     cv.addEventListener('wheel', wheel, { passive: false });
     cv.addEventListener('contextmenu', menu);
 
@@ -198,6 +206,7 @@
         mode = 'free';
         sc.inspect(id, d, th, h, ly, solo);
       },
+      pose: (id: string) => sc.poseOf(id),
       reduced: sc.reducedMotion,
     };
     // measure once there is something drawn
@@ -213,6 +222,7 @@
       cv.removeEventListener('pointermove', move);
       cv.removeEventListener('pointerup', up);
       cv.removeEventListener('pointercancel', up);
+      cv.removeEventListener('lostpointercapture', up);
       cv.removeEventListener('wheel', wheel);
       cv.removeEventListener('contextmenu', menu);
       sc.dispose();

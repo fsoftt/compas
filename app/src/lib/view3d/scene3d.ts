@@ -54,6 +54,7 @@ import { buildFigure } from './figureGeometry';
 import { figureMaterial, type FigureMaterial } from './figureMaterial';
 import {
   bodyBob,
+  legAngles,
   normalizeInstrument,
   INSTRUMENT_IDS,
   stepPhase,
@@ -134,6 +135,8 @@ export class Scene3D {
   private perfKey = '';
   private yaw = new Float32Array(0);
   private walk = new Float32Array(0);
+  /** What was last sent to the shader per figure: (phase, walk, stride, motion). */
+  private animOut = new Float32Array(0);
   private px = new Float32Array(0);
   private pz = new Float32Array(0);
   private venueW: number;
@@ -347,6 +350,7 @@ export class Scene3D {
     this.ids = list.map((p) => p.id);
     this.yaw = new Float32Array(n);
     this.walk = new Float32Array(n);
+    this.animOut = new Float32Array(n * 4);
     this.px = new Float32Array(n);
     this.pz = new Float32Array(n);
     this.rgb = new Float32Array(n * 3);
@@ -656,6 +660,7 @@ export class Scene3D {
       an[k * 4 + 1] = this.walk[i];
       an[k * 4 + 2] = strideAmp(speed);
       an[k * 4 + 3] = motion;
+      this.animOut.set(an.subarray(k * 4, k * 4 + 4), i * 4);
     }
     if (this.labels) {
       for (let i = 0; i < n; i++) {
@@ -712,6 +717,23 @@ export class Scene3D {
     if (this.disposed) return;
     this.renderer.render(this.scene, this.camera);
     this.frames++;
+  }
+
+  /** Test hook: the pose a figure was drawn with in the last step (the shader runs the same maths). */
+  poseOf(id: string) {
+    const i = this.ids.indexOf(id);
+    if (i < 0) return undefined;
+    const [phase, walk, amp, motion] = this.animOut.subarray(i * 4, i * 4 + 4);
+    return {
+      x: this.px[i],
+      z: this.pz[i],
+      yaw: this.yaw[i],
+      walk,
+      phase,
+      left: legAngles(phase, walk, amp, motion),
+      right: legAngles(phase + Math.PI, walk, amp, motion),
+      bob: bodyBob(this.lastCount, walk, motion),
+    };
   }
 
   /** Figures drawn at full / reduced detail / as specks in the last frame. */

@@ -445,6 +445,19 @@ test.describe('3D view', () => {
         type,
         touchPoints: pts.map((p) => ({ x: p.x, y: p.y, id: p.id, radiusX: 4, radiusY: 4, force: 1 })),
       });
+    // a stale second pointer (its up/cancel never arrived) must not turn one finger into a pinch
+    await page.evaluate(() => {
+      const cv = document.querySelector('[data-testid="view3d-canvas"]')!;
+      cv.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          pointerId: 99,
+          pointerType: 'touch',
+          isPrimary: false,
+          clientX: 20,
+          clientY: 300,
+        }),
+      );
+    });
     const o0 = (await v3(page)).orbit;
     // one finger, sideways: azimuth changes
     await send('touchStart', [{ ...c, id: 0 }]);
