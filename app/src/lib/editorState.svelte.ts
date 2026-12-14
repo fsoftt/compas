@@ -241,6 +241,9 @@ export class EditorStore {
   nudgeOffset(ms: number) {
     this.setOffset(this.music.offset + ms / 1000);
   }
+  setPlayIntro(on: boolean) {
+    this.updateMusic((mu) => void (mu.playIntro = on));
+  }
   setCountUnit(u: 1 | 0.5) {
     this.updateMusic((mu) => void (mu.countUnit = u));
   }
@@ -495,6 +498,10 @@ export class EditorStore {
   /** Seek and stop. */
   scrubTo(t: number) {
     this.playing = false;
+    this.seek(t);
+  }
+  /** Seek from the timeline or the waveform: keeps playing when playing (the player re-syncs the audio), stays paused otherwise. */
+  scrub(t: number) {
     this.seek(t);
   }
   /** Jump to the next / previous set arrival. */

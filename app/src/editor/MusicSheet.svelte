@@ -24,6 +24,7 @@
     mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
   });
+  let tab = $state<'audio' | 'tempo' | 'settings'>('audio');
   let confirmRemove = $state(false);
   const m = $derived(store.music);
   const audio = $derived(m.audio);
@@ -75,294 +76,320 @@
 
   {#if !wide && store.peaks}
     <div class="wavewrap" data-testid="wave-sticky">
-      <Waveform {store} peaks={store.peaks} height={shortScreen ? 76 : 120} />
+      <Waveform {store} peaks={store.peaks} height={shortScreen ? 64 : 90} />
     </div>
-    {#if !shortScreen}<p class="muted small">{t('music.waveHint')}</p>{/if}
   {/if}
-
-  <section class="blk" data-testid="music-audio">
-    <h3>{t('music.audio')}</h3>
-    <input
-      bind:this={fileInput}
-      type="file"
-      accept={AUDIO_ACCEPT}
-      class="hidden"
-      onchange={pickFile}
-      data-testid="music-file"
-    />
-    {#if audio}
-      <div class="info" data-testid="music-info">
-        <b data-testid="music-name">{audio.name}</b>
-        <span data-testid="music-duration">{formatDuration(audio.duration)}</span>
-        <span data-testid="music-size">{formatBytes(audio.size)}</span>
-      </div>
-    {:else}
-      <p class="muted">{t('music.none')}</p>
-    {/if}
-    <div class="btns">
-      <button class="btn" disabled={ctl.busy} onclick={() => fileInput?.click()} data-testid="music-load">
-        {audio ? t('music.replace') : t('music.load')}
-      </button>
-      {#if audio}
-        {#if confirmRemove}
-          <button
-            class="btn danger"
-            onclick={() => {
-              confirmRemove = false;
-              void ctl.remove();
-            }}
-            data-testid="music-remove-confirm"
-          >
-            {t('music.removeConfirm')}
-          </button>
-        {:else}
-          <button class="btn" onclick={() => (confirmRemove = true)} data-testid="music-remove">
-            {t('music.remove')}
-          </button>
-        {/if}
-      {/if}
-    </div>
-    {#if ctl.busy}<p class="muted" role="status" data-testid="music-busy">{t('music.analyzing')}</p>{/if}
-    {#if ctl.error}
-      <p class="err" role="alert" data-testid="music-error">{t(`music.err.${ctl.error}`)}</p>
-    {/if}
-    {#if ctl.large}<p class="warn" data-testid="music-large">{t('music.large')}</p>{/if}
-    <p class="muted small">{t('music.private')}</p>
-  </section>
-
-  <section class="blk" data-testid="music-tempo">
-    <h3>{t('music.tempoMap')}</h3>
-    <div class="row">
-      <label class="field">
-        <span>{t('anim.tempo')}</span>
-        <input
-          type="number"
-          inputmode="decimal"
-          min={MIN_BPM}
-          max={MAX_BPM}
-          step="0.1"
-          value={seg.bpm}
-          onchange={(e) => store.setBpm(num(e.currentTarget.value, MIN_BPM, MAX_BPM, seg.bpm))}
-          data-testid="music-bpm"
-        />
-      </label>
-      <label class="field">
-        <span>{t('music.beatsPerMeasure')}</span>
-        <input
-          type="number"
-          inputmode="numeric"
-          min="1"
-          max="32"
-          value={seg.beatsPerMeasure}
-          onchange={(e) =>
-            store.setChange(seg.startMeasure, {
-              beatsPerMeasure: Math.round(num(e.currentTarget.value, 1, 32, seg.beatsPerMeasure)),
-            })}
-          data-testid="music-beats"
-        />
-      </label>
-    </div>
-    <p class="muted small">{t('music.segmentHere', { m: seg.startMeasure })}</p>
-
-    <div class="field">
-      <span>{t('music.countUnit')}</span>
-      <div class="seg">
-        <button
-          class:sel={m.countUnit === 1}
-          aria-pressed={m.countUnit === 1}
-          onclick={() => store.setCountUnit(1)}
-          data-testid="count-unit-1"
-        >
-          {t('music.count.beat')}
-        </button>
-        <button
-          class:sel={m.countUnit === 0.5}
-          aria-pressed={m.countUnit === 0.5}
-          onclick={() => store.setCountUnit(0.5)}
-          data-testid="count-unit-half"
-        >
-          {t('music.count.half')}
-        </button>
-      </div>
-    </div>
-
-    <div class="tap">
-      <button class="btn tapbtn" onclick={tap} data-testid="music-tap">{t('music.tap')}</button>
-      <div class="tapout" aria-live="polite" data-testid="music-tap-result">
-        {#if tapResult}
-          <b>{tapResult.bpm} BPM</b> <span class="muted">({tapResult.taps})</span>
-        {:else}
-          <span class="muted">{t('music.tapHint', { n: Math.max(0, 4 - taps.length) })}</span>
-        {/if}
-      </div>
+  <div class="tabs" role="tablist" aria-label={t('sheet.music')}>
+    {#each ['audio', 'tempo', 'settings'] as const as k (k)}
       <button
-        class="btn"
-        disabled={!tapResult}
-        onclick={() => {
-          if (tapResult) store.setBpm(tapResult.bpm);
-          taps = [];
-        }}
-        data-testid="music-tap-apply"
+        role="tab"
+        id={`music-tab-${k}`}
+        aria-selected={tab === k}
+        aria-controls="music-panel"
+        class:sel={tab === k}
+        onclick={() => (tab = k)}
+        data-testid={`music-tab-${k}`}
       >
-        {t('music.apply')}
+        {t(`music.tab.${k}`)}
       </button>
-    </div>
-
-    {#if audio}
-      <div class="tap">
-        <button
-          class="btn"
-          disabled={ctl.suggesting}
-          onclick={() => void ctl.suggest()}
-          data-testid="music-suggest"
-        >
-          {t('music.suggest')}
-        </button>
-        <div class="tapout" aria-live="polite" data-testid="music-suggestion">
-          {#if ctl.suggesting}
-            <span class="muted">{t('music.analyzing')}</span>
-          {:else if ctl.suggestion}
-            <b>{ctl.suggestion.bpm} BPM</b>
-            <span class="muted">{t('music.suggestNote')}</span>
-          {:else if ctl.suggestion === null}
-            <span class="muted">{t('music.suggestNone')}</span>
+    {/each}
+  </div>
+  <div class="panel" id="music-panel" role="tabpanel" aria-labelledby={`music-tab-${tab}`}>
+    {#if tab === 'audio'}
+      <section class="blk" data-testid="music-audio">
+        <h3>{t('music.audio')}</h3>
+        <input
+          bind:this={fileInput}
+          type="file"
+          accept={AUDIO_ACCEPT}
+          class="hidden"
+          onchange={pickFile}
+          data-testid="music-file"
+        />
+        {#if audio}
+          <div class="info" data-testid="music-info">
+            <b data-testid="music-name">{audio.name}</b>
+            <span data-testid="music-duration">{formatDuration(audio.duration)}</span>
+            <span data-testid="music-size">{formatBytes(audio.size)}</span>
+          </div>
+        {:else}
+          <p class="muted">{t('music.none')}</p>
+        {/if}
+        <div class="btns">
+          <button class="btn" disabled={ctl.busy} onclick={() => fileInput?.click()} data-testid="music-load">
+            {audio ? t('music.replace') : t('music.load')}
+          </button>
+          {#if audio}
+            {#if confirmRemove}
+              <button
+                class="btn danger"
+                onclick={() => {
+                  confirmRemove = false;
+                  void ctl.remove();
+                }}
+                data-testid="music-remove-confirm"
+              >
+                {t('music.removeConfirm')}
+              </button>
+            {:else}
+              <button class="btn" onclick={() => (confirmRemove = true)} data-testid="music-remove">
+                {t('music.remove')}
+              </button>
+            {/if}
           {/if}
         </div>
-        {#if ctl.suggestion}
+        {#if ctl.busy}<p class="muted" role="status" data-testid="music-busy">{t('music.analyzing')}</p>{/if}
+        {#if ctl.error}
+          <p class="err" role="alert" data-testid="music-error">{t(`music.err.${ctl.error}`)}</p>
+        {/if}
+        {#if ctl.large}<p class="warn" data-testid="music-large">{t('music.large')}</p>{/if}
+        <p class="muted small">{t('music.private')}</p>
+      </section>
+
+      {#if audio}
+        <section class="blk musicoff" data-testid="music-offset" aria-label={t('music.offset')}>
+          <div class="row">
+            <button
+              class="btn icon"
+              aria-label="−10 ms"
+              onclick={() => store.nudgeOffset(-10)}
+              data-testid="offset-minus"
+            >
+              −
+            </button>
+            <output data-testid="offset-readout">{m.offset.toFixed(3)} s</output>
+            <button
+              class="btn icon"
+              aria-label="+10 ms"
+              onclick={() => store.nudgeOffset(10)}
+              data-testid="offset-plus"
+            >
+              +
+            </button>
+            <button class="btn" onclick={markDownbeat} data-testid="music-mark">{t('music.mark')}</button>
+          </div>
+        </section>
+      {/if}
+    {:else if tab === 'tempo'}
+      <section class="blk" data-testid="music-tempo" aria-label={t('music.tempoMap')}>
+        <div class="row">
+          <label class="field">
+            <span>{t('anim.tempo')}</span>
+            <input
+              type="number"
+              inputmode="decimal"
+              min={MIN_BPM}
+              max={MAX_BPM}
+              step="0.1"
+              value={seg.bpm}
+              onchange={(e) => store.setBpm(num(e.currentTarget.value, MIN_BPM, MAX_BPM, seg.bpm))}
+              data-testid="music-bpm"
+            />
+          </label>
+          <label class="field">
+            <span>{t('music.beatsPerMeasure')}</span>
+            <input
+              type="number"
+              inputmode="numeric"
+              min="1"
+              max="32"
+              value={seg.beatsPerMeasure}
+              onchange={(e) =>
+                store.setChange(seg.startMeasure, {
+                  beatsPerMeasure: Math.round(num(e.currentTarget.value, 1, 32, seg.beatsPerMeasure)),
+                })}
+              data-testid="music-beats"
+            />
+          </label>
+        </div>
+        <p class="muted small">{t('music.segmentHere', { m: seg.startMeasure })}</p>
+
+        <div class="field">
+          <span>{t('music.countUnit')}</span>
+          <div class="seg">
+            <button
+              class:sel={m.countUnit === 1}
+              aria-pressed={m.countUnit === 1}
+              onclick={() => store.setCountUnit(1)}
+              data-testid="count-unit-1"
+            >
+              {t('music.count.beat')}
+            </button>
+            <button
+              class:sel={m.countUnit === 0.5}
+              aria-pressed={m.countUnit === 0.5}
+              onclick={() => store.setCountUnit(0.5)}
+              data-testid="count-unit-half"
+            >
+              {t('music.count.half')}
+            </button>
+          </div>
+        </div>
+
+        <div class="tap tap1">
+          <button class="btn tapbtn" onclick={tap} data-testid="music-tap">{t('music.tap')}</button>
+          <div class="tapout" aria-live="polite" data-testid="music-tap-result">
+            {#if tapResult}
+              <b>{tapResult.bpm} BPM</b> <span class="muted">({tapResult.taps})</span>
+            {:else}
+              <span class="muted">{t('music.tapHint', { n: Math.max(0, 4 - taps.length) })}</span>
+            {/if}
+          </div>
           <button
             class="btn"
-            onclick={() => ctl.suggestion && store.setBpm(ctl.suggestion.bpm)}
-            data-testid="music-suggest-apply"
+            disabled={!tapResult}
+            onclick={() => {
+              if (tapResult) store.setBpm(tapResult.bpm);
+              taps = [];
+            }}
+            data-testid="music-tap-apply"
           >
             {t('music.apply')}
           </button>
-        {/if}
-      </div>
-    {/if}
-  </section>
+        </div>
 
-  {#if audio}
-    <section class="blk" data-testid="music-offset">
-      <h3>{t('music.offset')}</h3>
-      <p class="muted small">{t('music.offsetHelp')}</p>
-      <div class="row">
-        <button
-          class="btn icon"
-          aria-label="−10 ms"
-          onclick={() => store.nudgeOffset(-10)}
-          data-testid="offset-minus"
-        >
-          −
-        </button>
-        <output data-testid="offset-readout">{m.offset.toFixed(3)} s</output>
-        <button
-          class="btn icon"
-          aria-label="+10 ms"
-          onclick={() => store.nudgeOffset(10)}
-          data-testid="offset-plus"
-        >
-          +
-        </button>
-        <button class="btn" onclick={markDownbeat} data-testid="music-mark">{t('music.mark')}</button>
-      </div>
-    </section>
-  {/if}
-
-  <section class="blk" data-testid="music-changes">
-    <h3>{t('music.changes')}</h3>
-    <ul class="segs">
-      {#each tempo.segments as s (s.startMeasure)}
-        <li data-testid="segment">
-          <span>{t('music.fromMeasure', { m: s.startMeasure })} · {fmtSeg(s)}</span>
-          {#if s.startMeasure > 1}
+        {#if audio}
+          <div class="tap">
             <button
-              class="btn icon"
-              aria-label={t('music.removeChange')}
-              title={t('music.removeChange')}
-              onclick={() => store.removeChange(s.startMeasure)}
-              data-testid="segment-remove"
+              class="btn"
+              disabled={ctl.suggesting}
+              onclick={() => void ctl.suggest()}
+              data-testid="music-suggest"
             >
-              ×
+              {t('music.suggest')}
             </button>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-    <div class="row">
-      <label class="field">
-        <span>{t('music.atMeasure')}</span>
-        <input
-          type="number"
-          inputmode="numeric"
-          min="2"
-          bind:value={chMeasure}
-          data-testid="change-measure"
-        />
-      </label>
-      <label class="field">
-        <span>BPM</span>
-        <input
-          type="number"
-          inputmode="decimal"
-          min={MIN_BPM}
-          max={MAX_BPM}
-          bind:value={chBpm}
-          data-testid="change-bpm"
-        />
-      </label>
-      <label class="field">
-        <span>{t('music.beatsPerMeasure')}</span>
-        <input
-          type="number"
-          inputmode="numeric"
-          min="1"
-          max="32"
-          bind:value={chBeats}
-          data-testid="change-beats"
-        />
-      </label>
-      <button
-        class="btn"
-        disabled={!(chMeasure >= 2)}
-        onclick={() =>
-          store.setChange(chMeasure, {
-            bpm: num(String(chBpm), MIN_BPM, MAX_BPM, 120),
-            beatsPerMeasure: Math.round(chBeats),
-          })}
-        data-testid="music-add-change"
-      >
-        {t('music.addChange')}
-      </button>
-    </div>
-  </section>
+            <div class="tapout" aria-live="polite" data-testid="music-suggestion">
+              {#if ctl.suggesting}
+                <span class="muted">{t('music.analyzing')}</span>
+              {:else if ctl.suggestion}
+                <b>{ctl.suggestion.bpm} BPM</b>
+                <span class="muted">{t('music.suggestNote')}</span>
+              {:else if ctl.suggestion === null}
+                <span class="muted">{t('music.suggestNone')}</span>
+              {/if}
+            </div>
+            {#if ctl.suggestion}
+              <button
+                class="btn"
+                onclick={() => ctl.suggestion && store.setBpm(ctl.suggestion.bpm)}
+                data-testid="music-suggest-apply"
+              >
+                {t('music.apply')}
+              </button>
+            {/if}
+          </div>
+        {/if}
+      </section>
 
-  <section class="blk">
-    <h3>{t('music.volume')}</h3>
-    {#if audio}
-      <label class="field">
-        <span>{t('music.volMusic')}</span>
-        <input
-          type="range"
-          min="0"
-          max="1"
-          step="0.05"
-          bind:value={store.musicVolume}
-          data-testid="vol-music-sheet"
-        />
-      </label>
+      <section class="blk" data-testid="music-changes">
+        <h3>{t('music.changes')}</h3>
+        <ul class="segs">
+          {#each tempo.segments as s (s.startMeasure)}
+            <li data-testid="segment">
+              <span>{t('music.fromMeasure', { m: s.startMeasure })} · {fmtSeg(s)}</span>
+              {#if s.startMeasure > 1}
+                <button
+                  class="btn icon"
+                  aria-label={t('music.removeChange')}
+                  title={t('music.removeChange')}
+                  onclick={() => store.removeChange(s.startMeasure)}
+                  data-testid="segment-remove"
+                >
+                  ×
+                </button>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+        <div class="row">
+          <label class="field">
+            <span>{t('music.atMeasure')}</span>
+            <input
+              type="number"
+              inputmode="numeric"
+              min="2"
+              bind:value={chMeasure}
+              data-testid="change-measure"
+            />
+          </label>
+          <label class="field">
+            <span>BPM</span>
+            <input
+              type="number"
+              inputmode="decimal"
+              min={MIN_BPM}
+              max={MAX_BPM}
+              bind:value={chBpm}
+              data-testid="change-bpm"
+            />
+          </label>
+          <label class="field">
+            <span>{t('music.beatsPerMeasure')}</span>
+            <input
+              type="number"
+              inputmode="numeric"
+              min="1"
+              max="32"
+              bind:value={chBeats}
+              data-testid="change-beats"
+            />
+          </label>
+          <button
+            class="btn"
+            disabled={!(chMeasure >= 2)}
+            onclick={() =>
+              store.setChange(chMeasure, {
+                bpm: num(String(chBpm), MIN_BPM, MAX_BPM, 120),
+                beatsPerMeasure: Math.round(chBeats),
+              })}
+            data-testid="music-add-change"
+          >
+            {t('music.addChange')}
+          </button>
+        </div>
+      </section>
+    {:else}
+      <section class="blk">
+        <h3>{t('music.volume')}</h3>
+        {#if audio}
+          <label class="field">
+            <span>{t('music.volMusic')}</span>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              bind:value={store.musicVolume}
+              data-testid="vol-music-sheet"
+            />
+          </label>
+        {/if}
+        <label class="field">
+          <span>{t('music.volClick')}</span>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            bind:value={store.clickVolume}
+            data-testid="vol-click-sheet"
+          />
+        </label>
+      </section>
+      <section class="blk" data-testid="music-intro">
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={!!m.playIntro}
+            onchange={(e) => store.setPlayIntro(e.currentTarget.checked)}
+            data-testid="play-intro"
+          />
+          <span>{t('music.playIntro')}</span>
+        </label>
+        <p class="muted small">{t('music.playIntroHelp')}</p>
+      </section>
     {/if}
-    <label class="field">
-      <span>{t('music.volClick')}</span>
-      <input
-        type="range"
-        min="0"
-        max="1"
-        step="0.05"
-        bind:value={store.clickVolume}
-        data-testid="vol-click-sheet"
-      />
-    </label>
-  </section>
+  </div>
 </div>
 
 <style>
@@ -383,6 +410,35 @@
     margin: 0 -14px;
     padding: 8px 14px 6px;
     background: var(--surface);
+  }
+  .panel {
+    display: grid;
+    gap: 8px;
+  }
+  .panel :global(.musicoff) {
+    order: -1;
+  }
+  .tap1 {
+    order: -1;
+  }
+  .blk h3 {
+    order: -2;
+  }
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  .tabs button {
+    min-height: 44px;
+    border-radius: 10px;
+    border: 2px solid var(--line);
+    background: var(--bg);
+    font-weight: 600;
+  }
+  .tabs button.sel {
+    border-color: var(--gold);
+    color: var(--gold-text);
   }
   .hidden {
     display: none;

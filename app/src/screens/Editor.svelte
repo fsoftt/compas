@@ -1,14 +1,8 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import '../editor/editor.css';
-  import PerformersSheet from '../editor/PerformersSheet.svelte';
-  import TransformSheet from '../editor/TransformSheet.svelte';
-  import ShapesSheet from '../editor/ShapesSheet.svelte';
-  import ViewSheet from '../editor/ViewSheet.svelte';
   import SetsStrip from '../editor/SetsStrip.svelte';
   import Transport from '../editor/Transport.svelte';
-  import PathSheet from '../editor/PathSheet.svelte';
-  import MusicSheet from '../editor/MusicSheet.svelte';
   import { loadProject } from '../lib/recovery';
   import { venueSize } from '../lib/model';
   import { t, settings } from '../lib/settings.svelte';
@@ -49,6 +43,14 @@
   let box = $state<HTMLDivElement>();
   let tool = $state<Tool>(matchMedia('(pointer: coarse)').matches ? 'pan' : 'select');
   let sheet = $state<Sheet>(null);
+  let exporting = $state(false);
+  /** Open "Mi hoja" for the selected performer (after saving, so the sheet sees the latest edits). */
+  async function openMySheet() {
+    if (!store) return;
+    const pid = store.selection.length === 1 ? store.selection[0] : '';
+    await store.flush();
+    go(`#/p/${store.project.id}/sheet${pid ? `/${encodeURIComponent(pid)}` : ''}`);
+  }
   let shape = $state<ShapeState | null>(null);
   let view: View = { scale: 1, ox: 0, oy: 0, rot: 0 };
   let size = { w: 0, h: 0 };
@@ -193,6 +195,8 @@
       },
       view: () => ({ ...view }),
       seek: (t: number) => store!.scrubTo(t),
+      /** Seek the way the timeline does: keeps playing when playing. */
+      scrub: (t: number) => store!.scrub(t),
       ctrlHandles: () => $state.snapshot(store!.ctrlHandles()),
       /** Draw timing since the last call (ms) for the performance test. */
       perf: () => {
@@ -652,7 +656,13 @@
     {/if}
 
     {#if store && sheet}
-      <aside class="sheet card" bind:this={sheetEl} data-testid="sheet" aria-label={t(`sheet.${sheet}`)}>
+      <aside
+        class="sheet card"
+        class:musicwide={sheet === 'music'}
+        bind:this={sheetEl}
+        data-testid="sheet"
+        aria-label={t(`sheet.${sheet}`)}
+      >
         <button
           class="close"
           aria-label={t('common.close')}
@@ -662,23 +672,40 @@
           ×
         </button>
         {#if sheet === 'performers'}
-          <PerformersSheet {store} />
+          {#await import('../editor/PerformersSheet.svelte') then { default: PerformersSheet }}
+            <PerformersSheet {store} />
+          {/await}
         {:else if sheet === 'transform'}
-          <TransformSheet {store} />
+          {#await import('../editor/TransformSheet.svelte') then { default: TransformSheet }}
+            <TransformSheet {store} />
+          {/await}
         {:else if sheet === 'shapes'}
-          <ShapesSheet
-            {store}
-            bind:shape
-            getView={() => view}
-            canvasSize={() => size}
-            onclose={() => (sheet = null)}
-          />
+          {#await import('../editor/ShapesSheet.svelte') then { default: ShapesSheet }}
+            <ShapesSheet
+              {store}
+              bind:shape
+              getView={() => view}
+              canvasSize={() => size}
+              onclose={() => (sheet = null)}
+            />
+          {/await}
         {:else if sheet === 'path'}
-          <PathSheet {store} />
+          {#await import('../editor/PathSheet.svelte') then { default: PathSheet }}
+            <PathSheet {store} />
+          {/await}
         {:else if sheet === 'view'}
-          <ViewSheet {store} onfit={fit} />
+          {#await import('../editor/ViewSheet.svelte') then { default: ViewSheet }}
+            <ViewSheet
+              {store}
+              onfit={fit}
+              onsheet={() => void openMySheet()}
+              onexport={() => (exporting = true)}
+            />
+          {/await}
         {:else if sheet === 'music' && ctl}
-          <MusicSheet {store} {ctl} {engine} {wide} />
+          {#await import('../editor/MusicSheet.svelte') then { default: MusicSheet }}
+            <MusicSheet {store} {ctl} {engine} {wide} />
+          {/await}
         {/if}
       </aside>
     {/if}
@@ -781,6 +808,16 @@
     {#if store}<SetsStrip {store} />{/if}
   </div>
 </section>
+
+{#if exporting && store}
+  {#await import('./ExportDialog.svelte') then { default: ExportDialog }}
+    <ExportDialog
+      project={$state.snapshot(store.project) as Project}
+      performerId={store.selection.length === 1 ? store.selection[0] : undefined}
+      onclose={() => (exporting = false)}
+    />
+  {/await}
+{/if}
 
 <style>
   .editor {
@@ -943,6 +980,9 @@
       width: 340px;
       top: 8px;
       max-height: none;
+    }
+    .sheet.musicwide {
+      width: min(600px, 62%);
     }
     .info {
       left: auto;

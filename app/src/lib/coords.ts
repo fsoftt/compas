@@ -95,6 +95,15 @@ export function readout(venue: Venue, x: number, y: number): Readout {
 
 type T = (key: string, params?: Record<string, string | number>) => string;
 
+/** Translate a text with a step count: uses the `<key>.one` text ("1 paso") when there is exactly one step. */
+function tn(t: T, key: string, steps: number, params: Record<string, string | number>): string {
+  if (Math.abs(steps) === 1) {
+    const one = t(`${key}.one`, params);
+    if (one !== `${key}.one`) return one;
+  }
+  return t(key, params);
+}
+
 /** Human text for a readout, using translation keys `coord.*`. Returns two short lines. */
 export function formatReadout(r: Readout, t: T): [string, string] {
   if (r.kind === 'field') {
@@ -103,18 +112,21 @@ export function formatReadout(r: Readout, t: T): [string, string] {
       : r.yardLine === 0
         ? t('coord.goalLine', { side: r.side })
         : t('coord.yardSide', { n: r.yardLine, side: r.side });
-    const x = r.xDir === 'on' ? t('coord.xOn', { line }) : t(`coord.x.${r.xDir}`, { steps: r.xSteps, line });
+    const x =
+      r.xDir === 'on'
+        ? t('coord.xOn', { line })
+        : tn(t, `coord.x.${r.xDir}`, r.xSteps, { steps: r.xSteps, line });
     const ref = t(`coord.ref.${r.yRef}`);
     const y =
       r.yDir === 'on'
         ? t('coord.yOn', { ref })
-        : t(r.yDir === 'front' ? 'coord.yFront' : 'coord.yBehind', {
+        : tn(t, r.yDir === 'front' ? 'coord.yFront' : 'coord.yBehind', r.ySteps, {
             steps: r.ySteps,
             ref: t(`coord.refOf.${r.yRef}`),
           });
     return [x, y];
   }
   const line = (axis: 'x' | 'y', dir: Dir, steps: number, m: number) =>
-    t(`coord.c.${r.venue}.${axis}.${dir}`, { steps: Math.abs(steps), m: Math.abs(m) });
+    tn(t, `coord.c.${r.venue}.${axis}.${dir}`, steps, { steps: Math.abs(steps), m: Math.abs(m) });
   return [line('x', r.xDir, r.x, r.xm), line('y', r.yDir, r.y, r.ym)];
 }

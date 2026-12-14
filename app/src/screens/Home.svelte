@@ -11,6 +11,8 @@
   } from '../lib/model';
   import { t, settings } from '../lib/settings.svelte';
   import { go } from '../lib/router.svelte';
+  import { duplicateProject } from '../lib/projectIO';
+  import { importer } from '../lib/importer.svelte';
   import { focusTrap } from '../lib/focusTrap';
   import { validateVenueDims, rangeOf, type DimField } from '../lib/validation';
 
@@ -26,6 +28,8 @@
   let renaming = $state<Project | null>(null);
   let renameValue = $state('');
   let deleting = $state<Project | null>(null);
+  let exporting = $state<Project | null>(null);
+  let importInput = $state<HTMLInputElement>();
   let opener: HTMLElement | null = null;
   const getOpener = () => opener;
 
@@ -34,6 +38,21 @@
     loaded = true;
   }
   refresh();
+  $effect(() => {
+    void importer.version;
+    void refresh();
+  });
+  async function doDuplicate(p: Project) {
+    menuFor = null;
+    await duplicateProject(p.id, t('project.copySuffix'));
+    await refresh();
+  }
+  function pickImport(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = '';
+    if (f) void importer.handle(f);
+  }
 
   function openCreate() {
     name = '';
@@ -126,7 +145,20 @@
 <svelte:window onkeydown={onKey} />
 
 <section class="page">
-  <header><h1>{t('home.title')}</h1></header>
+  <header>
+    <h1>{t('home.title')}</h1>
+    <input
+      bind:this={importInput}
+      type="file"
+      accept=".compas,application/zip"
+      class="hidden"
+      onchange={pickImport}
+      data-testid="import-file"
+    />
+    <button class="btn" onclick={() => importInput?.click()} data-testid="import-btn">
+      {t('import.button')}
+    </button>
+  </header>
 
   {#if loaded && projects.length === 0}
     <div class="empty" data-testid="empty">
@@ -183,6 +215,27 @@
               </button>
               <button
                 onclick={() => {
+                  menuFor = null;
+                  go(`#/p/${p.id}/sheet`);
+                }}
+                data-testid="open-sheet"
+              >
+                {t('project.mySheet')}
+              </button>
+              <button onclick={() => doDuplicate(p)} data-testid="duplicate">
+                {t('project.duplicate')}
+              </button>
+              <button
+                onclick={() => {
+                  exporting = p;
+                  menuFor = null;
+                }}
+                data-testid="export"
+              >
+                {t('project.export')}
+              </button>
+              <button
+                onclick={() => {
                   deleting = p;
                   menuFor = null;
                 }}
@@ -208,6 +261,12 @@
     + {t('home.new')}
   </button>
 </section>
+
+{#if exporting}
+  {#await import('./ExportDialog.svelte') then { default: ExportDialog }}
+    <ExportDialog project={exporting} onclose={() => (exporting = null)} />
+  {/await}
+{/if}
 
 {#if creating}
   <div class="backdrop" role="dialog" aria-modal="true" tabindex="-1" use:focusTrap={getOpener}>
@@ -378,6 +437,13 @@
   }
   header {
     margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .hidden {
+    display: none;
   }
   h1 {
     font-size: 1.6rem;

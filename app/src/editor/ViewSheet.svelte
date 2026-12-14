@@ -3,7 +3,12 @@
   import type { SnapMode } from '../lib/model';
   import { settings, t } from '../lib/settings.svelte';
 
-  let { store, onfit }: { store: EditorStore; onfit: () => void } = $props();
+  let {
+    store,
+    onfit,
+    onsheet,
+    onexport,
+  }: { store: EditorStore; onfit: () => void; onsheet: () => void; onexport: () => void } = $props();
   const st = $derived(store.project.settings);
   const snaps: SnapMode[] = ['off', 'step', 'half'];
 </script>
@@ -58,4 +63,9 @@
     {/each}
   </div>
   <button class="btn" onclick={onfit} data-testid="fit-view">{t('editor.fit')}</button>
+  <h3>{t('view.sheets')}</h3>
+  <div class="seg">
+    <button onclick={onsheet} data-testid="open-my-sheet">{t('view.mySheet')}</button>
+    <button onclick={onexport} data-testid="open-export">{t('view.export')}</button>
+  </div>
 </div>

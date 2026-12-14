@@ -28,6 +28,12 @@ export default defineConfig({
         display: 'standalone',
         background_color: '#0b0a14',
         theme_color: '#0b0a14',
+        file_handlers: [
+          {
+            action: '/compas/app/',
+            accept: { 'application/x-compas+zip': ['.compas'] },
+          },
+        ],
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },

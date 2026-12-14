@@ -1,8 +1,18 @@
-export type Route = { name: 'home' } | { name: 'settings' } | { name: 'editor'; id: string };
+export type Route =
+  | { name: 'home' }
+  | { name: 'settings' }
+  | { name: 'editor'; id: string }
+  | { name: 'sheet'; id: string; performer?: string };
 
 export function parse(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts[0] === 'settings') return { name: 'settings' };
+  if (parts[0] === 'p' && parts[1] && parts[2] === 'sheet')
+    return {
+      name: 'sheet',
+      id: decodeURIComponent(parts[1]),
+      performer: parts[3] ? decodeURIComponent(parts[3]) : undefined,
+    };
   if (parts[0] === 'p' && parts[1]) return { name: 'editor', id: decodeURIComponent(parts[1]) };
   return { name: 'home' };
 }

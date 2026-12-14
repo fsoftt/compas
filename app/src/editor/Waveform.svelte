@@ -299,7 +299,7 @@
     if (mode === 'marker' && e.type === 'pointerup') store.setOffset(secOf(local(e).x));
     if (mode === 'pan' && !moved && p) {
       const c = tempo.secToCount(secOf(p.x));
-      store.scrubTo(Math.max(0, c));
+      store.scrub(Math.max(0, c));
     }
     if (pts.size === 0) mode = 'none';
     else if (mode === 'pinch') mode = 'none';

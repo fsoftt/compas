@@ -133,6 +133,24 @@ describe('Spanish readout grammar', () => {
   });
 });
 
+describe('singular step', () => {
+  it('says "1 paso" / "1 step", never "1 pasos"', () => {
+    const line = (lang: 'es' | 'en', x: number, y: number) =>
+      formatReadout(readout(field, x, y), (k, p) => translate(lang, k, p));
+    const h = FOOTBALL_FIELD.width;
+    expect(line('es', xAt(35) + 1, h * 0.625 + 1)).toEqual([
+      '1 paso dentro de la yarda 35, lado 1',
+      '1 paso al frente del hash frontal',
+    ]);
+    expect(line('en', xAt(35) + 1, h * 0.625 - 1)[0]).toBe('1 step inside the 35 yard line, side 1');
+    expect(line('es', xAt(35) + 2, h * 0.625)[0]).toBe('2 pasos dentro de la yarda 35, lado 1');
+    const stage = { type: 'stage', width: 48, depth: 32 } as const;
+    expect(formatReadout(readout(stage, 25, 16), (k, p) => translate('es', k, p))[0]).toBe(
+      '1 paso (0.6 m) a la derecha del centro',
+    );
+  });
+});
+
 describe('end zones', () => {
   it('stays tied to the goal line instead of reporting the 0 yard line', () => {
     const r = readout(field, ez - 8, 10);

@@ -27,6 +27,9 @@ export class AudioEngine {
   failed = false;
   ended = false;
   /** Where playback was paused: the animation count and the element's own position at that moment. */
+  /** Typical time (seconds) a seek takes to land, learned from loop restarts: the loop seeks that much ahead. */
+  seekLag = 0.015;
+  /** Where playback was paused (kept below). */
   private pausedAt: { count: number; sec: number; at: number } | undefined;
 
   constructor() {
@@ -171,6 +174,39 @@ export class AudioEngine {
       this.failed = true;
       this.running = false;
     }
+  }
+
+  /** Fade the music to `to` (0..1 of its volume) over `over` seconds, on the audio clock. */
+  private ramp(to: number, over: number) {
+    const g = this.musicGain?.gain;
+    const c = this.ctx;
+    if (!g || !c) return;
+    const now = c.currentTime;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(g.value, now);
+    g.linearRampToValueAtTime(to * this.musicVol, now + over);
+  }
+
+  /**
+   * Restart playing at `sec` while already playing (a loop): a very short fade hides the click of the cut and the
+   * seek is made a little ahead (the measured seek lag) so the music lands on `sec` when the cut is over.
+   */
+  loopSeek(sec: number, rate: number) {
+    if (!this.url) return;
+    const t0 = performance.now();
+    this.el.addEventListener(
+      'seeked',
+      () => {
+        const lag = (performance.now() - t0) / 1000;
+        if (lag < 0.25) this.seekLag = this.seekLag * 0.6 + lag * 0.4;
+        this.ramp(1, 0.008);
+      },
+      { once: true },
+    );
+    this.ramp(0, 0.002);
+    this.seek(sec + (this.seekLag + this.latency()) * rate);
+    this.ended = false;
+    if (this.el.paused) void this.el.play().catch(() => (this.failed = true));
   }
 
   /** Pause. Give the animation clock (`count`) and its audio second (`sec`) to allow a seamless resume from here. */

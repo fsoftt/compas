@@ -119,17 +119,20 @@ test.describe('music sync', () => {
     await page.waitForTimeout(1500);
     const s = (await audio(page)).sample!;
     expect(Math.abs(s.anim - s.audio)).toBeLessThan(0.02);
-    // a scrub while playing stops and puts the audio on the new spot
+    // a scrub while playing keeps playing from the new spot
     await page.evaluate(() =>
-      (window as unknown as { __compas: { seek(t: number): void } }).__compas.seek(30),
+      (window as unknown as { __compas: { scrub(t: number): void } }).__compas.scrub(30),
     );
-    await expect.poll(async () => Math.abs((await audio(page)).currentTime - 15)).toBeLessThan(0.02);
-    expect((await state(page)).playing).toBe(false);
+    await expect.poll(async () => (await audio(page)).currentTime).toBeGreaterThan(15);
+    expect((await audio(page)).currentTime).toBeLessThan(16);
+    expect((await state(page)).playing).toBe(true);
+    await page.getByTestId('play').click(); // pause again
+    await expect.poll(async () => (await audio(page)).paused).toBe(true);
     // a changed offset while paused moves the audio target: no stale resume
     await page.getByTestId('open-music').click();
     await page.getByTestId('offset-plus').click();
     await expect
       .poll(async () => (await audio(page)).currentTime)
-      .toBeCloseTo((await state(page)).music.offset + 30 * 0.5, 2);
+      .toBeCloseTo((await state(page)).music.offset + (await state(page)).time * 0.5, 2);
   });
 });

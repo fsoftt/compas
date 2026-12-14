@@ -4,19 +4,55 @@
   import Home from './screens/Home.svelte';
   import Editor from './screens/Editor.svelte';
   import Settings from './screens/Settings.svelte';
+  import { importer } from './lib/importer.svelte';
+
+  let dragging = $state(false);
+  importer.onImported = (p) => go(`#/p/${p.id}`);
+  const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  function dragover(e: DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragging = true;
+  }
+  function drop(e: DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragging = false;
+    const f = e.dataTransfer?.files[0];
+    if (f) void importer.handle(f);
+  }
+  // PWA file handler: the OS opens a .compas with the installed app
+  type LaunchQueue = { setConsumer(fn: (p: { files: { getFile(): Promise<File> }[] }) => void): void };
+  const lq = (window as unknown as { launchQueue?: LaunchQueue }).launchQueue;
+  lq?.setConsumer(async (params) => {
+    const h = params.files?.[0];
+    if (h) void importer.handle(await h.getFile());
+  });
 </script>
+
+<svelte:window
+  ondragover={dragover}
+  ondragleave={(e) => !e.relatedTarget && (dragging = false)}
+  ondrop={drop}
+/>
 
 <div class="shell">
   <main>
     {#if router.route.name === 'editor'}
       {#key router.route.id}<Editor id={router.route.id} />{/key}
+    {:else if router.route.name === 'sheet'}
+      {#key router.route.id}
+        {#await import('./screens/Sheet.svelte') then { default: Sheet }}
+          <Sheet id={router.route.id} performer={router.route.performer} />
+        {/await}
+      {/key}
     {:else if router.route.name === 'settings'}
       <Settings />
     {:else}
       <Home />
     {/if}
   </main>
-  {#if router.route.name !== 'editor'}
+  {#if router.route.name !== 'editor' && router.route.name !== 'sheet'}
     <nav aria-label="Main">
       <button class:active={router.route.name !== 'settings'} onclick={() => go('#/')} data-testid="nav-home">
         <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
@@ -44,7 +80,29 @@
   {/if}
 </div>
 
+{#if importer.open}
+  {#await import('./screens/ImportDialog.svelte') then { default: ImportDialog }}
+    <ImportDialog />
+  {/await}
+{/if}
+{#if dragging}
+  <div class="drop" data-testid="drop-hint">{t('import.drop')}</div>
+{/if}
+
 <style>
+  .drop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: grid;
+    place-items: center;
+    background: #000c;
+    color: #fff;
+    font-size: 1.4rem;
+    font-weight: 700;
+    border: 4px dashed var(--gold);
+    pointer-events: none;
+  }
   .shell {
     height: 100%;
     display: flex;

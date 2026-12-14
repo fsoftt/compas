@@ -74,7 +74,7 @@
     let c = f * total;
     // magnet to a set when within ~8 px
     for (const a of tl.arrive) if (Math.abs(a - c) * pxPerCount <= 8) c = a;
-    store.scrubTo(c);
+    store.scrub(c);
   }
   function down(e: PointerEvent) {
     if (total <= 0) return;
