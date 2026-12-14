@@ -212,6 +212,21 @@ article p {
 .road li.phase2 b {
   color: var(--crimson);
 }
+figure {
+  margin: 0;
+}
+.teaser3d img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+}
+.teaser3d figcaption {
+  color: var(--muted);
+  text-align: center;
+  margin-top: 8px;
+}
 .credit {
   color: var(--muted);
   text-align: center;

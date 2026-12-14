@@ -36,7 +36,8 @@ const dict = {
     m3: 'Sincronía con música',
     m4: 'Hojas PDF y archivos .compas',
     p2a: 'Detección de colisiones y plantillas de formas',
-    p2: 'Fase 2: compartir por enlace, vista 3D',
+    p2b: 'Compartir por enlace (solo ver) y vista 3D',
+    t3d: 'Vista 3D: tribuna, dron, a pie y cámara libre.',
     license: 'Licencia MIT',
   },
   en: {
@@ -76,7 +77,8 @@ const dict = {
     m3: 'Music sync',
     m4: 'PDF sheets and .compas files',
     p2a: 'Collision detection and shape templates',
-    p2: 'Phase 2: share by link, 3D view',
+    p2b: 'Share by link (view only) and 3D view',
+    t3d: '3D view: stands, drone, on foot and free camera.',
     license: 'MIT License',
   },
 };
