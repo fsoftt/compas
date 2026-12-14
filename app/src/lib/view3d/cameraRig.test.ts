@@ -49,6 +49,10 @@ describe('camera poses', () => {
     const east = footPose(v3(5, 0, 7), Math.PI / 2, 50);
     expect(east.look.x).toBeGreaterThan(east.pos.x);
     expect(Math.abs(east.look.z - east.pos.z)).toBeLessThan(0.5);
+    // pitched down to the ground ahead: about 13 degrees, not a flat gaze at the far wall
+    const pitch = Math.atan2(p.pos.y - p.look.y, Math.hypot(p.look.x - p.pos.x, p.look.z - p.pos.z));
+    expect(pitch).toBeGreaterThan(0.15);
+    expect(pitch).toBeLessThan(0.35);
   });
 });
 

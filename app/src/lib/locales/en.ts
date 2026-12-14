@@ -13,6 +13,7 @@ export const en: Record<string, string> = {
   'view3d.close': 'Close 3D view',
   'view3d.who': 'View as',
   'view3d.hint': 'One finger rotates, two fingers zoom and move.',
+  'view3d.hint.mouse': 'Drag to rotate, wheel to zoom, right-drag to move.',
   'share.open': 'Share by link',
   'share.title': 'Share by link',
   'share.intro':

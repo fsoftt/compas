@@ -38,6 +38,8 @@
   let scene: Scene3D | undefined;
   let ready = $state(false);
 
+  // a mouse (fine pointer) gets the mouse wording, touch screens the finger wording
+  const finePointer = matchMedia('(pointer: fine)').matches;
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ---- test / debug hook -----------------------------------------------------------------
@@ -281,7 +283,7 @@
     </label>
   {/if}
   {#if status === 'ready' && mode === 'free'}
-    <p class="hint" data-testid="view3d-hint">{t('view3d.hint')}</p>
+    <p class="hint" data-testid="view3d-hint">{t(finePointer ? 'view3d.hint.mouse' : 'view3d.hint')}</p>
   {/if}
 </div>
 
