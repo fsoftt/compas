@@ -122,3 +122,57 @@ describe('import validation', () => {
     expect(rt(zipSync({ 'project.json': strToU8(JSON.stringify(old)) })).project.id).toBe('old');
   });
 });
+
+describe('hostile projects', () => {
+  const raw = () => JSON.parse(JSON.stringify(make())) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  it('clamps counts and hold, so a huge number cannot freeze the editor', () => {
+    const r = raw();
+    r.sets[1].counts = 1e12;
+    r.sets[1].hold = -5;
+    r.sets[0].counts = 'abc';
+    const p = validateProject(r);
+    expect(p.sets[1].counts).toBe(999);
+    expect(p.sets[1].hold).toBe(0);
+    expect(p.sets[0].counts).toBe(16);
+  });
+  it('drops __proto__ / constructor keys at any depth and leaves Object.prototype alone', () => {
+    const json = JSON.stringify(raw()).replace(
+      '"settings":{',
+      '"settings":{"__proto__":{"polluted":"yes"},"constructor":{"prototype":{"polluted2":1}},',
+    );
+    const p = validateProject(JSON.parse(json));
+    expect(Object.hasOwn(p.settings, '__proto__')).toBe(false);
+    expect(Object.hasOwn(p.settings, 'constructor')).toBe(false);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(({} as Record<string, unknown>).polluted2).toBeUndefined();
+  });
+  it('refuses absurd coordinates and repeated performer ids; drops a bad curve control', () => {
+    let r = raw();
+    r.sets[1].positions.a.x = 1e300;
+    expect(() => validateProject(r)).toThrowError(ImportError);
+    r = raw();
+    r.performers.push({ ...r.performers[0] });
+    expect(() => validateProject(r)).toThrowError(ImportError);
+    r = raw();
+    r.sets[1].positions.a.ctrl = { x: 'a', y: null };
+    const p = validateProject(r);
+    expect(p.sets[1].positions.a.ctrl).toBeUndefined();
+    expect(p.sets[1].positions.a.path).toBeUndefined();
+  });
+  it('repairs a nonsense tempo map and trims giant names', () => {
+    const r = raw();
+    r.music.segments = [{ startMeasure: 1, bpm: 0, beatsPerMeasure: 0 }];
+    r.music.offset = 'x';
+    r.music.countUnit = 7;
+    r.name = 'N'.repeat(5000);
+    r.performers[0].label = 'L'.repeat(5000);
+    const p = validateProject(r);
+    expect(p.music!.segments[0].bpm).toBeGreaterThanOrEqual(20);
+    expect(p.music!.segments[0].beatsPerMeasure).toBe(4);
+    expect(p.music!.offset).toBe(0);
+    expect(p.music!.countUnit).toBe(1);
+    expect(p.name.length).toBe(200);
+    expect(p.performers[0].label.length).toBe(60);
+  });
+});
