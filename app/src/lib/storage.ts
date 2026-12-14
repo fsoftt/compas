@@ -1,6 +1,10 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { migrateProject, type Project } from './model';
 import type { Peaks } from './peaks';
+import { sanitizeLoaded } from './sanitize';
+
+/** Migrate and clean a stored record: a corrupted project must open, not hang. */
+export const loadRecord = (p: Project): Project => sanitizeLoaded(migrateProject(p));
 
 interface CompasDB extends DBSchema {
   projects: { key: string; value: Project; indexes: { 'by-updated': number } };
@@ -33,12 +37,12 @@ export async function _resetDb(): Promise<void> {
 
 export async function listProjects(): Promise<Project[]> {
   const all = await (await db()).getAll('projects');
-  return all.map(migrateProject).sort((a, b) => b.updatedAt - a.updatedAt);
+  return all.map(loadRecord).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 export async function getProject(id: string): Promise<Project | undefined> {
   const p = await (await db()).get('projects', id);
-  return p ? migrateProject(p) : undefined;
+  return p ? loadRecord(p) : undefined;
 }
 
 /** `updatedAt` should be the time the data was captured, so a slow older write cannot look newer than a later snapshot. */

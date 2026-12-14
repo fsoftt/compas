@@ -1,5 +1,5 @@
-import { migrateProject, type Project } from './model';
-import { getProject, saveProject } from './storage';
+import type { Project } from './model';
+import { getProject, loadRecord, saveProject } from './storage';
 
 /** Minimal Storage interface (localStorage in the app, a Map-backed fake in tests). */
 export interface KV {
@@ -61,7 +61,7 @@ export function pickNewest(
   snap: DirtySnapshot | undefined,
 ): Project | undefined {
   if (!stored) return undefined; // deleted while a stale snapshot lingered
-  if (snap && snap.t > stored.updatedAt) return { ...migrateProject(snap.project), updatedAt: snap.t };
+  if (snap && snap.t > stored.updatedAt) return { ...loadRecord(snap.project), updatedAt: snap.t };
   return stored;
 }
 
