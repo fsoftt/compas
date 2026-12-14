@@ -197,7 +197,7 @@ test.describe('.compas files', () => {
     const jf = info.outputPath('drill.json');
     await (await dj).saveAs(jf);
     const j = JSON.parse(readFileSync(jf, 'utf8'));
-    expect(j.version).toBe(4);
+    expect(j.version).toBe(5);
     expect(j.project.sets.length).toBe(2);
     await page.getByTestId('export-close').click();
     await page.getByTestId('back').click();

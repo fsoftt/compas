@@ -24,11 +24,17 @@ import {
   WebGLRenderer,
   type BufferGeometry,
 } from 'three';
-import { METERS_PER_STEP as M, venueSize, type Performer, type Project } from '../model';
+import { METERS_PER_STEP as M, venueSize, type Facing, type Performer, type Project } from '../model';
+import { angleDiff, bodyYaw } from '../facing';
+import { performerTitle } from '../sheets';
 import type { Pt } from '../geometry';
 import {
   clampOrbit,
   dronePose,
+  isDriving,
+  NO_DRIVE,
+  orbitDrive,
+  orbitTap,
   followRate,
   footPose,
   orbitPan,
@@ -43,6 +49,7 @@ import {
   turnToward,
   v3,
   type CameraMode,
+  type Drive,
   type Framing,
   type OrbitState,
   type Pose,
@@ -55,6 +62,7 @@ import { figureMaterial, type FigureMaterial } from './figureMaterial';
 import {
   bodyBob,
   legAngles,
+  lookOf,
   normalizeInstrument,
   INSTRUMENT_IDS,
   stepPhase,
@@ -133,7 +141,13 @@ export class Scene3D {
   private glow: Mesh;
   private ids: string[] = [];
   private perfKey = '';
+  private nameKey = '';
   private yaw = new Float32Array(0);
+  /** Direction of travel relative to the body (rad): the legs walk that way while the body looks elsewhere. */
+  private legYaw = new Float32Array(0);
+  /** Per performer: skin tone index and hair index (-1: none). */
+  private skin = new Int8Array(0);
+  private hair = new Int8Array(0);
   private walk = new Float32Array(0);
   /** What was last sent to the shader per figure: (phase, walk, stride, motion). */
   private animOut = new Float32Array(0);
@@ -145,6 +159,8 @@ export class Scene3D {
   private pose: Pose;
   private _mode: CameraMode = 'stand';
   private orbit: OrbitState;
+  /** Held on-screen / keyboard camera controls. */
+  private drive: Drive = NO_DRIVE;
   private sinceSwitch = 99;
   private clock = 0;
   private lastCount = NaN;
@@ -343,20 +359,39 @@ export class Scene3D {
   /** (Re)build the instanced figures: one mesh per instrument type and level of detail. */
   setPerformers(list: Performer[]) {
     const key = list.map((p) => `${p.id}:${p.color}:${p.instrument ?? p.section ?? ''}`).join('|');
-    if (key === this.perfKey && this.groups.length) return;
+    const nameKey = list.map(performerTitle).join('|');
+    if (key === this.perfKey && this.groups.length) {
+      // renamed only (a label edit, a roster assigned): the figures stay, the floating names follow
+      if (nameKey !== this.nameKey) {
+        this.nameKey = nameKey;
+        this.names = list.map(performerTitle);
+        this.rebuildLabels();
+        this.forced = true;
+      }
+      return;
+    }
+    this.nameKey = nameKey;
     this.perfKey = key;
     this.clearGroups();
     const n = list.length;
     this.ids = list.map((p) => p.id);
     this.yaw = new Float32Array(n);
+    this.legYaw = new Float32Array(n);
+    this.skin = new Int8Array(n);
+    this.hair = new Int8Array(n);
     this.walk = new Float32Array(n);
     this.animOut = new Float32Array(n * 4);
     this.px = new Float32Array(n);
     this.pz = new Float32Array(n);
     this.rgb = new Float32Array(n * 3);
-    this.names = list.map((p) => p.label);
+    this.names = list.map((p) => performerTitle(p));
     this.kinds = list.map((p) => normalizeInstrument(p.instrument ?? p.section));
     this.hasFlags = this.kinds.includes('guard');
+    list.forEach((p, i) => {
+      const lk = lookOf(p.id, this.kinds[i]);
+      this.skin[i] = lk.skin;
+      this.hair[i] = lk.hair;
+    });
     const c = new Color();
     list.forEach((p, i) => {
       try {
@@ -381,6 +416,10 @@ export class Scene3D {
           'iAnim',
           new InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(DynamicDrawUsage),
         );
+        geo.setAttribute(
+          'iExtra',
+          new InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(DynamicDrawUsage),
+        );
         const mesh = new InstancedMesh(geo, this.figMat, cap);
         mesh.instanceMatrix.setUsage(DynamicDrawUsage);
         mesh.frustumCulled = false;
@@ -391,6 +430,11 @@ export class Scene3D {
     }
     this.rebuildLabels();
     this.forced = true;
+  }
+
+  /** Test hook: the text of every floating name. */
+  labelNames(): string[] {
+    return [...this.names];
   }
 
   /** Names above the heads (off by default). */
@@ -490,6 +534,31 @@ export class Scene3D {
   setHighlight(id: string | undefined) {
     this.highlightId = id;
     this.forced = true;
+  }
+  /**
+   * On-screen and keyboard controls: they always act on the free camera, taking it over from wherever the
+   * camera is. `tap` moves one notch at once; `hold` keeps moving every frame until `hold(NO_DRIVE)`.
+   */
+  tap(d: Drive) {
+    this.takeOver();
+    this.orbit = clampOrbit(orbitTap(this.orbit, d), this.maxRadius);
+    this.forced = true;
+  }
+  hold(d: Drive) {
+    if (isDriving(d)) this.takeOver();
+    this.drive = d;
+    this.forced = true;
+  }
+  /** Back to the starting view (the stands' viewpoint), free to move. */
+  resetView() {
+    this.drive = NO_DRIVE;
+    this._mode = 'free';
+    this.orbit = clampOrbit(poseToOrbit(standPose(this.framing)), this.maxRadius);
+    this.sinceSwitch = 0;
+    this.forced = true;
+  }
+  private takeOver() {
+    if (this._mode !== 'free') this.setMode('free');
   }
   /** One finger / left mouse. */
   rotate(dx: number, dy: number) {
@@ -597,7 +666,13 @@ export class Scene3D {
    * Advance the figures and the camera. `pos` / `ahead` are the performers' positions (steps) now and
    * `LOOKAHEAD` counts later. Returns true when the picture changed and `render()` is worth calling.
    */
-  step(dt: number, count: number, pos: Record<string, Pt>, ahead: Record<string, Pt>): boolean {
+  step(
+    dt: number,
+    count: number,
+    pos: Record<string, Pt>,
+    ahead: Record<string, Pt>,
+    facing: Record<string, Facing> = {},
+  ): boolean {
     let dirty = this.forced || count !== this.lastCount;
     this.forced = false;
     this.lastCount = count;
@@ -627,11 +702,21 @@ export class Scene3D {
       const speed = Math.hypot(b.x - a.x, b.y - a.y) / LOOKAHEAD; // steps per count
       const ty = targetYaw(b.x - a.x, b.y - a.y, WALK_MIN_SPEED * LOOKAHEAD);
       const oldYaw = this.yaw[i];
-      this.yaw[i] = turnToward(oldYaw, ty ?? 0, Math.max(dt, 1 / 60), 9, this.reducedMotion);
+      const oldLeg = this.legYaw[i];
+      const look = facing[id] ?? 'move';
+      this.yaw[i] = turnToward(oldYaw, bodyYaw(look, ty), Math.max(dt, 1 / 60), 9, this.reducedMotion);
+      // sliding or backmarching: the body looks one way, the legs walk another
+      const legWant = ty !== null && look !== 'move' ? angleDiff(ty, this.yaw[i]) : 0;
+      this.legYaw[i] = turnToward(oldLeg, legWant, Math.max(dt, 1 / 60), 12, this.reducedMotion);
       const wt = speed > WALK_MIN_SPEED ? 1 : 0;
       this.walk[i] += (wt - this.walk[i]) * Math.min(1, Math.max(dt, 1 / 60) * 10);
       // still turning or settling into a walk: keep drawing
-      if (Math.abs(this.yaw[i] - oldYaw) > 1e-4 || Math.abs(wt - this.walk[i]) > 0.01) dirty = true;
+      if (
+        Math.abs(this.yaw[i] - oldYaw) > 1e-4 ||
+        Math.abs(this.legYaw[i] - oldLeg) > 1e-4 ||
+        Math.abs(wt - this.walk[i]) > 0.01
+      )
+        dirty = true;
       this.px[i] = x;
       this.pz[i] = z;
       const dx = x - cam.x;
@@ -661,6 +746,10 @@ export class Scene3D {
       an[k * 4 + 2] = strideAmp(speed);
       an[k * 4 + 3] = motion;
       this.animOut.set(an.subarray(k * 4, k * 4 + 4), i * 4);
+      const ex = g.mesh.geometry.getAttribute('iExtra').array as Float32Array;
+      ex[k * 4] = this.reducedMotion ? 0 : this.legYaw[i];
+      ex[k * 4 + 1] = this.skin[i];
+      ex[k * 4 + 2] = this.hair[i];
     }
     if (this.labels) {
       for (let i = 0; i < n; i++) {
@@ -682,6 +771,7 @@ export class Scene3D {
       g.mesh.instanceMatrix.needsUpdate = true;
       g.mesh.geometry.getAttribute('iCol').needsUpdate = true;
       g.mesh.geometry.getAttribute('iAnim').needsUpdate = true;
+      g.mesh.geometry.getAttribute('iExtra').needsUpdate = true;
     }
     this.figMat.userData.uTime.value = this.clock;
     // flags wave on their own
@@ -704,6 +794,10 @@ export class Scene3D {
       if (!still) dirty = true;
     }
     // camera
+    if (isDriving(this.drive) && this._mode === 'free') {
+      this.orbit = clampOrbit(orbitDrive(this.orbit, this.drive, dt), this.maxRadius);
+      dirty = true;
+    }
     const des = this.desired();
     const before = this.pose;
     this.pose = smoothPose(this.pose, des, dt, followRate(this._mode, this.sinceSwitch), this.reducedMotion);
@@ -728,6 +822,9 @@ export class Scene3D {
       x: this.px[i],
       z: this.pz[i],
       yaw: this.yaw[i],
+      legYaw: this.legYaw[i],
+      skin: this.skin[i],
+      hair: this.hair[i],
       walk,
       phase,
       left: legAngles(phase, walk, amp, motion),

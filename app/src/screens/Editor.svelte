@@ -417,6 +417,8 @@
       if (e.type !== 'keydown' || typing || !store) return;
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
+      // the 3D view turns, tilts and zooms with the arrows: they must not step the clock or nudge dots
+      if (view3d && k.startsWith('arrow')) return;
       if (mod && k === 'z') {
         e.preventDefault();
         if (e.shiftKey) store.redo();
