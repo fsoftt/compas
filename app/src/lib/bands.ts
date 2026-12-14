@@ -356,6 +356,9 @@ export function diffBand(p: Pick<Project, 'performers' | 'sections'>, band: Band
   };
 }
 
+/** Deep copy that also works on Svelte state proxies (structuredClone does not). */
+const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+
 interface Snapshot {
   performers: Performer[];
   sections: Section[];
@@ -379,9 +382,9 @@ export function applyBandCommand(
     added: [],
     apply(p) {
       snap = {
-        performers: structuredClone(p.performers),
-        sections: structuredClone(p.sections),
-        positions: Object.fromEntries(p.sets.map((s) => [s.id, structuredClone(s.positions)])),
+        performers: plain(p.performers),
+        sections: plain(p.sections),
+        positions: Object.fromEntries(p.sets.map((s) => [s.id, plain(s.positions)])),
         bandId: p.bandId,
       };
       cmd.added = [];
@@ -447,9 +450,9 @@ export function applyBandCommand(
     },
     revert(p) {
       if (!snap) return;
-      p.performers = structuredClone(snap.performers);
-      p.sections = structuredClone(snap.sections);
-      for (const s of p.sets) if (snap.positions[s.id]) s.positions = structuredClone(snap.positions[s.id]);
+      p.performers = plain(snap.performers);
+      p.sections = plain(snap.sections);
+      for (const s of p.sets) if (snap.positions[s.id]) s.positions = plain(snap.positions[s.id]);
       if (snap.bandId === undefined) delete p.bandId;
       else p.bandId = snap.bandId;
     },

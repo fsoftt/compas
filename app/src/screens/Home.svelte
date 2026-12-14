@@ -120,10 +120,10 @@
       v.depth = depth;
     }
     const pname = name.trim() || t(`venue.${vtype}`);
-    const band = bandList.find((b) => b.id === bandId);
+    const band = $state.snapshot(bandList.find((b) => b.id === bandId)) as Band | undefined;
     const p = band
       ? projectFromBand(
-          $state.snapshot(band) as Band,
+          band,
           pname,
           v,
           makeNameOf(t),
@@ -372,7 +372,10 @@
         </div>
       </div>
       {#if bandList.length}
-        <div class="row">
+        <div
+          class="row"
+          style:grid-template-columns={pickedBand?.pieces?.length ? undefined : 'minmax(0, 1fr)'}
+        >
           <label class="field">
             <span>{t('create.band')}</span>
             <select bind:value={bandId} onchange={() => (pieceId = '')} data-testid="create-band">

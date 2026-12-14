@@ -16,7 +16,9 @@ for (let k = 0; first * rate + k * period < n; k++) {
   const amp = down ? 0.9 : 0.5;
   const len = Math.round(rate * 0.04);
   for (let i = 0; i < len && at + i < n; i++) {
-    pcm[at + i] += Math.round(32767 * amp * Math.sin((2 * Math.PI * f * i) / rate) * Math.exp(-i / (len / 4)));
+    pcm[at + i] += Math.round(
+      32767 * amp * Math.sin((2 * Math.PI * f * i) / rate) * Math.exp(-i / (len / 4)),
+    );
   }
 }
 const data = Buffer.from(pcm.buffer);

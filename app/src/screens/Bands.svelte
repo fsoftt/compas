@@ -1,7 +1,8 @@
 <script lang="ts">
   import { bandStore } from '../lib/storage';
   import { deleteBandAndAudio } from '../lib/audioStore';
-  import { bandTotal, emptyBand, type Band } from '../lib/bands';
+  import { bandTotal, emptyBand, entrySection, type Band } from '../lib/bands';
+  import { makeNameOf } from '../lib/bandUi';
   import { exportBands, commitBandImport, parseBandImport, toBlob, shareOrDownload } from '../lib/projectIO';
   import { BAND_MIME } from '../lib/bandFile';
   import { newId } from '../lib/model';
@@ -10,6 +11,7 @@
   import { go } from '../lib/router.svelte';
   import { focusTrap } from '../lib/focusTrap';
 
+  const nameOf = $derived(makeNameOf(t));
   let bands = $state<Band[]>([]);
   let loaded = $state(false);
   let menuFor = $state<string | null>(null);
@@ -156,7 +158,8 @@
             <span class="chips">
               {#each b.entries.slice(0, 8) as e (e.instrument)}
                 <span class="chip">
-                  <i style:background={e.color ?? '#aaa'}></i>{e.prefix || ''}{e.count}
+                  <i style:background={entrySection(e, nameOf).color}></i>{e.count}
+                  {entrySection(e, nameOf).name}
                 </span>
               {/each}
             </span>
