@@ -505,7 +505,7 @@ test.describe('bands', () => {
           r.onsuccess = () => res(r.result.version);
         }),
     );
-    expect(version).toBe(4);
+    expect(version).toBe(5);
     await page.getByTestId('nav-bands').click();
     await expect(page.getByTestId('bands-empty')).toBeVisible();
     await page.getByTestId('project-item').count();

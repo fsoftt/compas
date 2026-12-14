@@ -10,7 +10,14 @@ import type { SheetScope } from './sheets';
 export type JobRequest =
   | { kind: 'sheets'; project: Project; scope: SheetScope; opts: PdfOptions }
   | { kind: 'overview'; project: Project; opts: PdfOptions }
-  | { kind: 'pack'; project: Project; audio?: AudioPayload; templates?: StoredTemplate[]; bands?: Band[] }
+  | {
+      kind: 'pack';
+      project: Project;
+      audio?: AudioPayload;
+      templates?: StoredTemplate[];
+      bands?: Band[];
+      viewer?: boolean;
+    }
   | { kind: 'unpack'; bytes: Uint8Array }
   | { kind: 'packBand'; bands: Band[]; audio?: Record<string, AudioPayload> }
   | { kind: 'unpackBand'; bytes: Uint8Array };
@@ -29,7 +36,7 @@ export async function runJob(
     case 'overview':
       return { bytes: await buildOverviewPdf(req.project, req.opts, onProgress, cancel) };
     case 'pack':
-      return { bytes: packCompas(req.project, req.audio, req.templates, req.bands) };
+      return { bytes: packCompas(req.project, req.audio, req.templates, req.bands, req.viewer) };
     case 'packBand':
       return { bytes: packBands(req.bands, req.audio) };
     case 'unpackBand':

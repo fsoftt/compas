@@ -15,6 +15,7 @@ export async function exportCompas(
   onProgress?: (d: number, t: number) => void,
   withTemplates = false,
   withBand = false,
+  viewer = false,
 ): Promise<{ job: Job<{ bytes: Uint8Array }>; hasAudio: boolean }> {
   const m = project.music;
   let audio;
@@ -35,7 +36,7 @@ export async function exportCompas(
   const templates = withTemplates ? await templateStore.list() : undefined;
   const band = withBand && project.bandId ? await bandStore.get(project.bandId) : undefined;
   const job = startJob<{ bytes: Uint8Array }>(
-    { kind: 'pack', project: out, audio, templates, bands: band ? [band] : undefined },
+    { kind: 'pack', project: out, audio, templates, bands: band ? [band] : undefined, viewer },
     onProgress,
     transfer,
   );

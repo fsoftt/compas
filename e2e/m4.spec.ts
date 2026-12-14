@@ -236,6 +236,9 @@ test.describe('.compas files', () => {
       window.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }));
       window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
     }, b64);
+    // dropped files ask: watch as a student or import to edit
+    await expect(page.getByTestId('import-choose')).toBeVisible();
+    await page.getByTestId('import-edit').click();
     await page.getByTestId('import-copy').click();
     await expect(page.getByTestId('venue-canvas')).toBeVisible();
   });

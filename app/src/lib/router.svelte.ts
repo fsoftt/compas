@@ -7,6 +7,10 @@ export type Route =
   | { name: 'band'; id: string }
   | { name: 'editor'; id: string }
   | { name: 'view'; data: string; performer?: string }
+  /** A show received as a file, kept on this device. */
+  | { name: 'show'; id: string }
+  /** The share sheet (service worker) left a file for us to open as a student. */
+  | { name: 'open' }
   | { name: 'sheet'; id: string; performer?: string };
 
 export function parse(hash: string): Route {
@@ -14,6 +18,8 @@ export function parse(hash: string): Route {
   if (share) return { name: 'view', ...share };
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts[0] === 'settings') return { name: 'settings' };
+  if (parts[0] === 's' && parts[1]) return { name: 'show', id: decodeURIComponent(parts[1]) };
+  if (parts[0] === 'open') return { name: 'open' };
   if (parts[0] === 'bands' && parts[1]) return { name: 'band', id: decodeURIComponent(parts[1]) };
   if (parts[0] === 'bands') return { name: 'bands' };
   if (parts[0] === 'p' && parts[1] && parts[2] === 'sheet')

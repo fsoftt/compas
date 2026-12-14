@@ -22,6 +22,34 @@
             {t('common.close')}
           </button>
         </div>
+      {:else if importer.choose}
+        <p data-testid="import-choose">
+          {t('import.choose', { name: importer.choose.unpacked.project.name })}
+        </p>
+        <p class="muted">{t('import.chooseHelp')}</p>
+        <div class="actions">
+          <button class="btn" onclick={() => importer.dismiss()} data-testid="import-cancel">
+            {t('common.cancel')}
+          </button>
+          <button
+            class="btn"
+            class:primary={importer.choose.unpacked.mode !== 'viewer'}
+            disabled={importer.busy}
+            onclick={() => importer.chooseImport()}
+            data-testid="import-edit"
+          >
+            {t('import.edit')}
+          </button>
+          <button
+            class="btn"
+            class:primary={importer.choose.unpacked.mode === 'viewer'}
+            disabled={importer.busy}
+            onclick={() => importer.chooseView()}
+            data-testid="import-view"
+          >
+            {t('import.view')}
+          </button>
+        </div>
       {:else if importer.conflict}
         <p data-testid="import-conflict">
           {t('import.exists', { name: importer.conflict.existing.name })}

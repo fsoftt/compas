@@ -44,6 +44,8 @@ export interface Unpacked {
   templates?: StoredTemplate[];
   /** Band(s) the show was made from (optional `band.json`), sanitized; pieces carry no audio. */
   bands?: Band[];
+  /** The author made the file for students: open it in the viewer by default (a hint, nothing more). */
+  mode?: 'viewer';
 }
 
 export const MAX_TEMPLATES = 200;
@@ -60,8 +62,9 @@ export function packCompas(
   audio?: AudioPayload,
   templates?: StoredTemplate[],
   bands?: Band[],
+  viewer = false,
 ): Uint8Array {
-  const doc = { format: FORMAT, version: SCHEMA_VERSION, project };
+  const doc = { format: FORMAT, version: SCHEMA_VERSION, ...(viewer ? { mode: 'viewer' } : {}), project };
   const files: Record<string, Uint8Array | [Uint8Array, { level: 0 | 6 }]> = {
     'project.json': [strToU8(JSON.stringify(doc)), { level: 6 }],
   };
@@ -248,6 +251,7 @@ export function unpackCompas(bytes: Uint8Array, limits: ImportLimits = DEFAULT_L
     audio,
     templates: parseTemplates(files['templates.json']),
     bands: parseBands(files['band.json']),
+    ...(doc.mode === 'viewer' ? { mode: 'viewer' as const } : {}),
   };
 }
 

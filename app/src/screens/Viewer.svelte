@@ -17,6 +17,7 @@
   import { focusTrap } from '../lib/focusTrap';
   import type { SharedShow } from '../lib/shareCodec';
   import { showKey } from '../lib/shareLink';
+  import { getReceivedShow, loadShowAudio, showWhoKey } from '../lib/shows';
   import { performerTitle } from '../lib/sheets';
   import { drawVenue } from '../lib/venueRenderer';
   import { drawScene } from '../lib/sceneRenderer';
@@ -31,7 +32,8 @@
   } from '../lib/viewport';
   import { venueSize } from '../lib/model';
 
-  let { data, performer }: { data: string; performer?: string } = $props();
+  /** `data`: a link (`#/v/...`). `showId`: a show received as a file and kept on this device (`#/s/<id>`). */
+  let { data = '', performer, showId }: { data?: string; performer?: string; showId?: string } = $props();
 
   let show = $state.raw<SharedShow>();
   let store = $state<EditorStore>();
@@ -55,36 +57,60 @@
   const metronome = new Metronome(engine);
   let player: Player | undefined;
   // svelte-ignore state_referenced_locally
-  const storeKey = `compas.viewer.${showKey(data)}`;
+  const storeKey = showId ? showWhoKey(showId) : `compas.viewer.${showKey(data)}`;
+
+  function start(s: SharedShow) {
+    plain = s.project;
+    const st = new EditorStore(s.project);
+    // read only: nothing of this show is ever written to storage
+    st.flush = () => Promise.resolve();
+    st.flushNow = () => {};
+    store = st;
+    show = s;
+    if (s.lang && !settings.langChosen) settings.useLang(s.lang);
+    const ids = new Set(s.project.performers.map((p) => p.id));
+    let saved = '';
+    try {
+      saved = localStorage.getItem(storeKey) ?? '';
+    } catch {
+      /* storage blocked */
+    }
+    // a per-performer link is for that person; otherwise ?p=, then what this device remembers
+    if (s.focus && ids.has(s.focus)) me = s.focus;
+    else if (performer && ids.has(performer)) setMe(performer);
+    else if (saved && ids.has(saved)) me = saved;
+    else if (saved !== '-' && ids.size > 0) {
+      asking = true;
+      pick = s.project.performers[0].id;
+    }
+  }
 
   // ---- load: decode, validate, remember who I am ----------------------------------------------------
-  void import('../lib/shareCodec')
-    .then((m) => {
-      const s = m.decodeShare(data);
-      plain = s.project;
-      const st = new EditorStore(s.project);
-      // read only: nothing of this show is ever written to storage
-      st.flush = () => Promise.resolve();
-      st.flushNow = () => {};
-      store = st;
-      show = s;
-      if (s.lang && !settings.langChosen) settings.useLang(s.lang);
-      void restoreMusic();
-      const ids = new Set(s.project.performers.map((p) => p.id));
-      let saved = '';
-      try {
-        saved = localStorage.getItem(storeKey) ?? '';
-      } catch {
-        /* storage blocked */
-      }
-      if (performer && ids.has(performer)) setMe(performer);
-      else if (saved && ids.has(saved)) me = saved;
-      else if (saved !== '-' && ids.size > 0) {
-        asking = true;
-        pick = s.project.performers[0].id;
-      }
-    })
-    .catch(() => (failed = true));
+  // svelte-ignore state_referenced_locally
+  const received = showId;
+  if (received) {
+    void getReceivedShow(received)
+      .then(async (rec) => {
+        if (!rec) throw new Error('missing');
+        start({
+          project: rec.project,
+          anonymous: false,
+          ...(rec.audio
+            ? { audioHint: { name: rec.audio.name, duration: rec.project.music?.audio?.duration ?? 0 } }
+            : {}),
+        });
+        const file = await loadShowAudio(rec);
+        if (file) await loadMusic(file, true);
+      })
+      .catch(() => (failed = true));
+  } else {
+    void import('../lib/shareCodec')
+      .then((m) => {
+        start(m.decodeShare(data));
+        void restoreMusic();
+      })
+      .catch(() => (failed = true));
+  }
 
   function setMe(id: string) {
     me = id;
@@ -263,14 +289,14 @@
     const sameLen = !!hint && hint.duration > 0 && Math.abs(engine.duration - hint.duration) < 1.5;
     const fits = !hint || sameName || sameLen;
     musicNote = fits ? t('viewer.music.ok') : t('viewer.music.mismatch', { name: hint.name });
-    if (fits && !restoring) void rememberMusic(file);
+    if (fits && !restoring && !showId) void rememberMusic(file);
   }
   function unloadMusic() {
     engine.unload();
     if (store) store.audioReady = false;
     musicOn = false;
     musicNote = '';
-    void forgetMusic();
+    if (!showId) void forgetMusic();
   }
 
   // ---- save a copy -------------------------------------------------------------------------------------
@@ -295,6 +321,15 @@
       seek: (x: number) => store!.scrubTo(x),
       scrub: (x: number) => store!.scrub(x),
       me: () => me,
+      audio: () => ({
+        loaded: engine.hasAudio,
+        duration: engine.duration,
+        currentTime: engine.rawTime(),
+        paused: engine.el.paused,
+        running: engine.running,
+        animSec: store!.tempo.countToSec(store!.time),
+        time: store!.time,
+      }),
       state: () => {
         const s = store!;
         return {
@@ -474,9 +509,15 @@
         {musicNote}
         {#if musicOn}<button class="link" onclick={unloadMusic}>{t('viewer.music.remove')}</button>{/if}
       </p>
-    {:else if show?.audioHint && !musicOn}
+    {:else if show?.audioHint && !musicOn && !showId}
       <p class="note muted" data-testid="viewer-music-hint">
         {t('viewer.music.hint', { name: show.audioHint.name })}
+      </p>
+    {/if}
+
+    {#if show?.simplified && show.simplified.total > 1}
+      <p class="note muted" data-testid="viewer-simplified">
+        {t('viewer.simplified', { shown: show.simplified.shown, total: show.simplified.total })}
       </p>
     {/if}
 
@@ -546,7 +587,7 @@
     min-height: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+    grid-template-rows: auto minmax(0, 1fr) auto auto auto auto;
   }
   header {
     display: flex;
