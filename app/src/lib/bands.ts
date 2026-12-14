@@ -100,7 +100,8 @@ function cleanPiece(r: unknown): BandPiece | undefined {
   };
   const composer = str(r.composer, 100);
   if (composer) piece.composer = composer;
-  if (typeof r.audioId === 'string' && ID.test(r.audioId) && !RESERVED.has(r.audioId)) piece.audioId = r.audioId;
+  if (typeof r.audioId === 'string' && ID.test(r.audioId) && !RESERVED.has(r.audioId))
+    piece.audioId = r.audioId;
   if (isObj(r.audio) && fin(r.audio.duration)) {
     piece.audio = {
       name: str(r.audio.name, 120) || 'audio',

@@ -363,6 +363,74 @@ test.describe('bands', () => {
     expect(await opfsFiles(page)).toHaveLength(2); // shared, not copied
   });
 
+  test('duplicating a project shares the band audio (one file, kept until the last user goes)', async ({
+    page,
+  }) => {
+    await newBand(page, 'NGL', [['trumpet', 2]], [WAV]);
+    for (const n of ['Uno', 'Dos']) {
+      await page.goto('/compas/app/#/');
+      await page.getByTestId('new-project').click();
+      await page.getByTestId('name-input').fill(n);
+      await page.getByTestId('create-band').selectOption({ label: 'NGL (2)' });
+      await page.getByTestId('create-piece').selectOption({ label: 'click-120' });
+      await page.getByTestId('create-submit').click();
+      await page.waitForFunction(() => '__compas' in window);
+    }
+    await page.goto('/compas/app/#/');
+    await page.getByTestId('project-item').first().getByTestId('project-menu').click();
+    await page.getByTestId('duplicate').click();
+    await expect(page.getByTestId('project-item')).toHaveCount(3);
+    const ids = new Set((await storedProjects(page)).map((p) => p.music?.audioId));
+    expect(ids.size).toBe(1);
+    expect(await opfsFiles(page)).toHaveLength(1);
+    for (let i = 0; i < 3; i++) {
+      await page.getByTestId('project-item').first().getByTestId('project-menu').click();
+      await page.getByTestId('delete').click();
+      await page.getByTestId('confirm-delete').click();
+      await expect(page.getByTestId('project-item')).toHaveCount(2 - i);
+    }
+    // the band piece still holds the file
+    expect(await opfsFiles(page)).toHaveLength(1);
+  });
+
+  test('tap tempo sets the BPM of a piece', async ({ page }) => {
+    await newBand(page, 'NGL', [['trumpet', 1]], [WAV]);
+    const item = page.getByTestId('piece-item').first();
+    await item.locator('summary').click();
+    for (let i = 0; i < 6; i++) {
+      await press(page, item.getByTestId('piece-tap'));
+      await page.waitForTimeout(500);
+    }
+    await expect(item.getByTestId('piece-tap-result')).toContainText('BPM');
+    await press(page, item.getByTestId('piece-tap-apply'));
+    await expect(item.getByTestId('piece-bpm')).not.toHaveValue('120');
+  });
+
+  test('a hostile band file keeps no __proto__ ids', async ({ page }) => {
+    await page.getByTestId('nav-bands').click();
+    const evil = JSON.stringify({
+      bands: [
+        JSON.parse('{"id":"__proto__","name":"Evil","entries":[{"instrument":"__proto__","count":3}]}'),
+      ],
+    });
+    await page
+      .getByTestId('band-import-file')
+      .setInputFiles({ name: 'e.json', mimeType: 'application/json', buffer: Buffer.from(evil) });
+    await expect(page.getByTestId('band-item')).toContainText('Evil');
+    const bands = await page.evaluate(
+      () =>
+        new Promise<{ id: string; entries: unknown[] }[]>((res) => {
+          const r = indexedDB.open('compas');
+          r.onsuccess = () => {
+            const q = r.result.transaction('bands').objectStore('bands').getAll();
+            q.onsuccess = () => res(q.result);
+          };
+        }),
+    );
+    expect(bands[0].id).not.toBe('__proto__');
+    expect(bands[0].entries).toHaveLength(0);
+  });
+
   test('upgrade from a DB v3 keeps existing projects', async ({ page }) => {
     await page.goto('/compas/');
     await page.evaluate(

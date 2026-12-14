@@ -560,7 +560,7 @@ export const en: Record<string, string> = {
   'band.pieceBeats': 'Beats per measure',
   'band.pieceOffset': 'Start of measure 1 (s)',
   'band.pieceTempo': 'Piece tempo',
-  'band.pieceTempoNote': 'For a full tempo map, save the piece from a drill.',
+  'band.pieceTempoNote': 'For a full tempo map, edit it in a drill, then use Music > Save piece to band.',
   'band.pieceReplace': 'Change audio',
   'band.pieceRemove': 'Remove piece',
   'band.pieceRemoveConfirm': 'Remove the piece "{title}"? Its audio is deleted if no drill uses it.',

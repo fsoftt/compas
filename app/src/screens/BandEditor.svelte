@@ -14,7 +14,7 @@
   import { makeNameOf } from '../lib/bandUi';
   import { INSTRUMENT_PRESETS } from '../lib/presets';
   import { AUDIO_ACCEPT, formatDuration } from '../lib/audioFile';
-  import { MAX_BPM, MIN_BPM } from '../lib/tempo';
+  import { bpmFromTaps, MAX_BPM, MIN_BPM } from '../lib/tempo';
   import { t } from '../lib/settings.svelte';
   import { go } from '../lib/router.svelte';
   import { focusTrap } from '../lib/focusTrap';
@@ -29,6 +29,16 @@
   let namesFor = $state('');
   let pieceError = $state<PieceError | ''>('');
   let pieceBusy = $state(false);
+  // tap tempo (one piece at a time)
+  let tapPiece = $state('');
+  let taps = $state<number[]>([]);
+  const tapResult = $derived(bpmFromTaps(taps));
+  function tap(pid: string) {
+    const now = performance.now();
+    const last = taps[taps.length - 1];
+    taps = tapPiece !== pid || (last !== undefined && now - last > 2500) ? [now] : [...taps, now].slice(-16);
+    tapPiece = pid;
+  }
   let confirmPiece = $state<BandPiece | null>(null);
   let playing = $state<string | null>(null);
   let newPieceInput = $state<HTMLInputElement>();
@@ -533,6 +543,33 @@
                 />
               </label>
             </div>
+            <div class="tap">
+              <button class="btn tapbtn" onclick={() => tap(p.id)} data-testid="piece-tap">
+                {t('music.tap')}
+              </button>
+              <div class="tapout" aria-live="polite" data-testid="piece-tap-result">
+                {#if tapPiece === p.id && tapResult}
+                  <b>{tapResult.bpm} BPM</b> <span class="muted">({tapResult.taps})</span>
+                {:else}
+                  <span class="muted">
+                    {t('music.tapHint', { n: Math.max(0, 4 - (tapPiece === p.id ? taps.length : 0)) })}
+                  </span>
+                {/if}
+              </div>
+              <button
+                class="btn"
+                disabled={tapPiece !== p.id || !tapResult}
+                onclick={() => {
+                  const v = tapResult?.bpm;
+                  if (v)
+                    setPiece(p.id, (x) => void (x.music.segments[0] = { ...x.music.segments[0], bpm: v }));
+                  taps = [];
+                }}
+                data-testid="piece-tap-apply"
+              >
+                {t('music.apply')}
+              </button>
+            </div>
             <p class="muted small">{t('band.pieceTempoNote')}</p>
           </details>
         </li>
@@ -579,6 +616,21 @@
 {/if}
 
 <style>
+  .tap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-top: 8px;
+  }
+  .tapbtn {
+    min-width: 140px;
+    min-height: 56px;
+    font-weight: 700;
+  }
+  .tapout {
+    flex: 1 1 120px;
+  }
   .page {
     padding: 16px 16px 96px;
     max-width: 760px;
@@ -694,6 +746,12 @@
     width: 100%;
     box-sizing: border-box;
     min-width: 0;
+  }
+  details > .muted {
+    margin: 4px 0 12px;
+  }
+  details > .field {
+    margin-bottom: 12px;
   }
   summary {
     min-height: 44px;

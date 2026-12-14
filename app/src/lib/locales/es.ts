@@ -566,7 +566,8 @@ export const es: Record<string, string> = {
   'band.pieceBeats': 'Tiempos por compás',
   'band.pieceOffset': 'Inicio del compás 1 (s)',
   'band.pieceTempo': 'Tempo de la obra',
-  'band.pieceTempoNote': 'Para un mapa de tempo completo, guarda la obra desde una coreografía.',
+  'band.pieceTempoNote':
+    'Para un mapa de tempo completo, edítalo en una coreografía y usa Música > Guardar obra en banda.',
   'band.pieceReplace': 'Cambiar audio',
   'band.pieceRemove': 'Quitar obra',
   'band.pieceRemoveConfirm': '¿Quitar la obra "{title}"? Su audio se borra si ninguna coreografía lo usa.',
