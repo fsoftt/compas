@@ -52,6 +52,8 @@ export interface Performer {
   label: string;
   instrument?: string;
   section?: string;
+  /** Real person assigned to this spot (from a band member list). */
+  name?: string;
   color: string;
 }
 
@@ -165,6 +167,8 @@ export interface Project {
   sets: DrillSet[];
   music?: Music;
   settings: ProjectSettings;
+  /** Band this show was made from or last matched to (optional). */
+  bandId?: string;
 }
 
 export function newId(): string {

@@ -3,6 +3,8 @@ import { parseShareHash } from './shareLink';
 export type Route =
   | { name: 'home' }
   | { name: 'settings' }
+  | { name: 'bands' }
+  | { name: 'band'; id: string }
   | { name: 'editor'; id: string }
   | { name: 'view'; data: string; performer?: string }
   | { name: 'sheet'; id: string; performer?: string };
@@ -12,6 +14,8 @@ export function parse(hash: string): Route {
   if (share) return { name: 'view', ...share };
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts[0] === 'settings') return { name: 'settings' };
+  if (parts[0] === 'bands' && parts[1]) return { name: 'band', id: decodeURIComponent(parts[1]) };
+  if (parts[0] === 'bands') return { name: 'bands' };
   if (parts[0] === 'p' && parts[1] && parts[2] === 'sheet')
     return {
       name: 'sheet',

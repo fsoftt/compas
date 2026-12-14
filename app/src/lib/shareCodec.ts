@@ -115,7 +115,7 @@ interface Header {
   /** sections: [name, prefix, color] */
   g: [string, string, string][];
   /** performers: [label, section index, color?, instrument?] */
-  f: [string, number, string?, string?][];
+  f: [string, number, string?, string?, string?][];
   /** quantized curve control points: [set, performer, x, y] (absolute) */
   k?: [number, number, number, number][];
   /** music: offset, countUnit, playIntro, segments, audio hint */
@@ -161,13 +161,14 @@ export function encodeShare(p: Project, opts: ShareOptions = {}): string {
     }),
     g: p.sections.map((s) => [names ? s.name : '', s.prefix, s.color]),
     f: p.performers.map((pf, i) => {
-      const row: [string, number, string?, string?] = [
+      const row: [string, number, string?, string?, string?] = [
         names ? pf.label : '',
         secIdx.get(pf.section ?? '') ?? -1,
       ];
       const own = pf.color !== secColor(pf);
-      if (own || pf.instrument) row.push(own ? pf.color : '');
-      if (pf.instrument) row.push(pf.instrument);
+      if (own || pf.instrument || (names && pf.name)) row.push(own ? pf.color : '');
+      if (pf.instrument || (names && pf.name)) row.push(pf.instrument ?? '');
+      if (names && pf.name) row.push(pf.name);
       void i;
       return row;
     }),
@@ -282,6 +283,8 @@ export function decodeShare(data: string): SharedShow {
     if (sec) pf.section = sec.id;
     const instrument = text(row[3], 40);
     if (instrument) pf.instrument = instrument;
+    const pname = text(row[4], 60);
+    if (pname) pf.name = pname;
     return pf;
   });
   const sets = h.s.map((s, i) => {

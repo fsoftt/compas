@@ -123,3 +123,7 @@ export function performerSubtitle(p: Project, pf: Performer, t: T): string {
   const secShown = sec && !names.some((n) => same(n, sec)) ? sec : '';
   return [instName, secShown].filter((x, i, a) => x && a.indexOf(x) === i).join(' · ');
 }
+
+/** "T1 · Ana" when the performer has a name, else just the label. */
+export const performerTitle = (pf: { label: string; name?: string }): string =>
+  pf.name ? `${pf.label} · ${pf.name}` : pf.label;

@@ -47,6 +47,7 @@ import {
   type Section,
 } from './model';
 import { nextLabelNumber, placeBlock } from './placement';
+import { applyBandCommand, type Band, type NameOf } from './bands';
 import { presetById } from './presets';
 import {
   compileTempo,
@@ -416,6 +417,14 @@ export class EditorStore {
     const pts = placeBlock(n, c, taken, 2, 2, { w, h });
     this.exec(addPerformers(performers, pts, existing ? [] : [{ ...sec, prefix, color }]));
     this.select(performers.map((p) => p.id));
+    this.focusSeq++;
+  }
+
+  /** Make the performers match a band (one undo step): adds what is missing, removes extras only when asked. */
+  applyBand(band: Band, nameOf: NameOf, removeExtras = false) {
+    const cmd = applyBandCommand(band, nameOf, { removeExtras, setId: this.set.id });
+    this.exec(cmd);
+    this.select(cmd.added);
     this.focusSeq++;
   }
 

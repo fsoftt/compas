@@ -4,6 +4,8 @@
   import Home from './screens/Home.svelte';
   import Editor from './screens/Editor.svelte';
   import Settings from './screens/Settings.svelte';
+  import Bands from './screens/Bands.svelte';
+  import BandEditor from './screens/BandEditor.svelte';
   import { importer } from './lib/importer.svelte';
 
   let dragging = $state(false);
@@ -54,13 +56,23 @@
       {/key}
     {:else if router.route.name === 'settings'}
       <Settings />
+    {:else if router.route.name === 'bands'}
+      <Bands />
+    {:else if router.route.name === 'band'}
+      {#key router.route.id}<BandEditor id={router.route.id} />{/key}
     {:else}
       <Home />
     {/if}
   </main>
   {#if router.route.name !== 'editor' && router.route.name !== 'sheet' && router.route.name !== 'view'}
     <nav aria-label="Main">
-      <button class:active={router.route.name !== 'settings'} onclick={() => go('#/')} data-testid="nav-home">
+      <button
+        class:active={router.route.name !== 'settings' &&
+          router.route.name !== 'bands' &&
+          router.route.name !== 'band'}
+        onclick={() => go('#/')}
+        data-testid="nav-home"
+      >
         <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
           <circle cx="7" cy="7" r="3" /><circle cx="17" cy="7" r="3" /><circle cx="7" cy="17" r="3" /><circle
             cx="17"
@@ -69,6 +81,18 @@
           />
         </svg>
         <span>{t('nav.home')}</span>
+      </button>
+      <button
+        class:active={router.route.name === 'bands' || router.route.name === 'band'}
+        onclick={() => go('#/bands')}
+        data-testid="nav-bands"
+      >
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="9" cy="8" r="3" /><circle cx="17" cy="9" r="2.5" /><path
+            d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M15.5 14.5c3 0 5.5 2 5.5 5"
+          />
+        </svg>
+        <span>{t('nav.bands')}</span>
       </button>
       <button
         class:active={router.route.name === 'settings'}

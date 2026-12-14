@@ -2,6 +2,7 @@
   import type { EditorStore } from '../lib/editorState.svelte';
   import { INSTRUMENT_PRESETS, presetById } from '../lib/presets';
   import { t } from '../lib/settings.svelte';
+  import BandPanel from './BandPanel.svelte';
 
   let { store }: { store: EditorStore } = $props();
 
@@ -72,6 +73,9 @@
   </div>
   <button class="btn primary" onclick={add} data-testid="perf-add">{t('perf.addBtn', { n: count })}</button>
 
+  <h2>{t('band.panel')}</h2>
+  <BandPanel {store} />
+
   <h2>{t('perf.list', { n: store.project.performers.length })}</h2>
   <input
     class="search"
@@ -94,6 +98,17 @@
             e.currentTarget.value.trim() &&
             store.editPerformer(single.id, { label: e.currentTarget.value.trim() })}
           data-testid="perf-label"
+        />
+      </label>
+      <label class="field">
+        <span>{t('perf.person')}</span>
+        <input
+          type="text"
+          maxlength="60"
+          value={single.name ?? ''}
+          onchange={(e) =>
+            store.editPerformer(single.id, { name: e.currentTarget.value.trim() || undefined })}
+          data-testid="perf-person-input"
         />
       </label>
       <label class="field">
@@ -128,6 +143,7 @@
         >
           <span class="swatch" style:background={p.color}></span>
           <b>{p.label}</b>
+          {#if p.name}<span data-testid="perf-person">{p.name}</span>{/if}
           <span class="muted">{name(p.section ?? '')}</span>
         </button>
       </li>

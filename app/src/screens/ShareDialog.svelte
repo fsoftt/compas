@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Project } from '../lib/model';
+  import { performerTitle } from '../lib/sheets';
   import { settings, t } from '../lib/settings.svelte';
   import { focusTrap } from '../lib/focusTrap';
   import { QR_MAX_URL_LENGTH, SAFE_URL_LENGTH } from '../lib/shareLink';
@@ -110,7 +111,7 @@
       <span>{t('share.opensOn')}</span>
       <select bind:value={target} data-testid="share-target">
         <option value="">{t('share.everyone')}</option>
-        {#each project.performers as p (p.id)}<option value={p.id}>{p.label}</option>{/each}
+        {#each project.performers as p (p.id)}<option value={p.id}>{performerTitle(p)}</option>{/each}
       </select>
     </label>
 

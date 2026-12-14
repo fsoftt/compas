@@ -6,7 +6,7 @@
   import { startJob, JobCancelled, type Job } from '../lib/jobClient';
   import type { JobRequest } from '../lib/jobs';
   import { downloadBlob, exportCompas, shareOrDownload, toBlob } from '../lib/projectIO';
-  import type { SheetScope } from '../lib/sheets';
+  import { performerTitle, type SheetScope } from '../lib/sheets';
 
   let {
     project,
@@ -30,6 +30,7 @@
   let sid = $state(project.sections[0]?.id ?? '');
   let paths = $state(true);
   let withTemplates = $state(true);
+  let withBand = $state(true);
   // svelte-ignore state_referenced_locally
   let withAudio = $state(!!project.music?.audioId);
   let progress = $state<{ done: number; total: number } | null>(null);
@@ -62,6 +63,7 @@
           withAudio,
           (done, total) => (progress = { done, total }),
           withTemplates,
+          withBand,
         );
         job = ex.job;
         blob = toBlob((await job.promise).bytes, 'application/x-compas+zip');
@@ -151,7 +153,7 @@
         <label class="field">
           <span>{t('export.performer')}</span>
           <select bind:value={pid} disabled={busy} data-testid="export-performer">
-            {#each project.performers as p (p.id)}<option value={p.id}>{p.label}</option>{/each}
+            {#each project.performers as p (p.id)}<option value={p.id}>{performerTitle(p)}</option>{/each}
           </select>
         </label>
       {:else if scopeKind === 'section'}
@@ -183,6 +185,12 @@
         <input type="checkbox" bind:checked={withTemplates} disabled={busy} data-testid="export-templates" />
         <span>{t('export.withTemplates')}</span>
       </label>
+      {#if project.bandId}
+        <label class="check">
+          <input type="checkbox" bind:checked={withBand} disabled={busy} data-testid="export-band" />
+          <span>{t('export.withBand')}</span>
+        </label>
+      {/if}
     {/if}
 
     {#if tab !== 'file'}
