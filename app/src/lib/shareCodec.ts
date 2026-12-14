@@ -1,6 +1,8 @@
 import { deflateSync } from 'fflate';
 import {
   applyCurves,
+  applyFacings,
+  FACING_CODE,
   buildPerformers,
   buildSections,
   buildSets,
@@ -59,6 +61,14 @@ export function encodeShare(p: Project, opts: ShareOptions = {}): string {
     }),
   );
   if (k.length) h.k = k;
+  const fc: NonNullable<Header['fc']> = [];
+  p.sets.forEach((s, si) =>
+    p.performers.forEach((pf, pi) => {
+      const f = si > 0 ? s.positions[pf.id]?.facing : undefined;
+      if (f) fc.push([si, pi, FACING_CODE[f]]);
+    }),
+  );
+  if (fc.length) h.fc = fc;
   const w = new Writer();
   const { w: vw, h: vh } = venueSize(p.venue);
   const prev: { x: number; y: number }[] = p.performers.map(() => ({ x: q(vw / 2), y: q(vh / 2) }));
@@ -99,6 +109,7 @@ export function decodeShare(data: string): SharedShow {
     performers.forEach((pf, i) => (s.positions[pf.id] = { x: cur[i].x / QUANT, y: cur[i].y / QUANT }));
   }
   applyCurves(h, sets, performers, QUANT, MAX_COORD_Q);
+  applyFacings(h, sets, performers);
   return finishProject(h, sections, performers, sets);
 }
 

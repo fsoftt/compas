@@ -16,8 +16,10 @@ import {
   setStartMeasure,
   setAnchorMeasure,
   setPaths,
+  setFacings,
   updateSection,
   type PathChange,
+  type FacingChange,
   type Move,
   type ProjectCommand,
 } from './commands';
@@ -41,6 +43,7 @@ import {
   venueSize,
   type AudioInfo,
   type DrillSet,
+  type Facing,
   type Music,
   type Performer,
   type Project,
@@ -573,6 +576,16 @@ export class EditorStore {
       }
     }
     if (changes.length) this.exec(setPaths(this.set.id, changes, curved ? 'curve' : 'straight'));
+  }
+  /** Where the selected performers look while walking into this set (undefined: automatic). */
+  setFacing(ids: string[], facing: Facing | undefined) {
+    if (this.curSet === 0) return;
+    const changes: FacingChange[] = [];
+    for (const id of ids) {
+      const pos = this.set.positions[id];
+      if (pos && pos.facing !== facing) changes.push({ id, from: pos.facing, to: facing });
+    }
+    if (changes.length) this.exec(setFacings(this.set.id, changes));
   }
   /** Move the control point of one curved path. */
   setCtrl(updates: Record<string, Pt>) {

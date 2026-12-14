@@ -101,6 +101,10 @@ export interface Header {
   f: [string, number, string?, string?, string?][];
   /** quantized curve control points: [set, performer index in `f`, x, y] (absolute, in `QUANT` or, format 2, 1/FOCUS_QUANT steps) */
   k?: [number, number, number, number][];
+  /** facing while walking into a set: [set, performer index, 1 front | 2 back | 3 move] (explicit choices only) */
+  fc?: [number, number, number][];
+  /** automatic facing switched off */
+  af?: 0;
   /** music: offset, countUnit, playIntro, segments, audio hint */
   m?: { o?: number; u?: 1 | 0.5; i?: 1; g: [number, number, number, number?][]; a?: [string, number] };
   sm?: number;
@@ -180,6 +184,7 @@ export function commonHeader(p: Project, names: boolean, lang?: 'es' | 'en'): He
   if (lang === 'es' || lang === 'en') h.l = lang;
   if (p.sets[0]?.startMeasure && p.sets[0].startMeasure > 1) h.sm = p.sets[0].startMeasure;
   if (p.settings.easing === 'ease') h.e = 1;
+  if (p.settings.autoFacing === false) h.af = 0;
   if (p.music) {
     const m: NonNullable<Header['m']> = {
       g: p.music.segments.map((s) => {
@@ -297,6 +302,19 @@ export function applyCurves(
   }
 }
 
+/** Facing of the header (full links only), onto decoded sets. */
+export function applyFacings(h: Header, sets: ReturnType<typeof buildSets>, performers: Project['performers']) {
+  if (!Array.isArray(h.fc)) return;
+  for (const f of h.fc.slice(0, MAX_CELLS)) {
+    if (!Array.isArray(f) || f.length < 3) continue;
+    const pos = sets[f[0]]?.positions[performers[f[1]]?.id];
+    const facing = f[2] === 1 ? 'front' : f[2] === 2 ? 'back' : f[2] === 3 ? 'move' : undefined;
+    if (pos && f[0] > 0 && facing) pos.facing = facing;
+  }
+}
+
+export const FACING_CODE = { front: 1, back: 2, move: 3 } as const;
+
 /** Validate everything decoded into a project, plus the hints the viewer needs. */
 export function finishProject(
   h: Header,
@@ -335,6 +353,7 @@ export function finishProject(
       showPaths: true,
       tempo: first && Number.isFinite(first.bpm) ? first.bpm : 120,
       easing: h.e === 1 ? 'ease' : 'none',
+      autoFacing: h.af !== 0,
     },
   });
   const a = m?.a;

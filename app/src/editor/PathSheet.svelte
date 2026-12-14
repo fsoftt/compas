@@ -3,6 +3,7 @@
   import { formatStep, MAX_STRIDE, overMaxCount, type StepLevel } from '../lib/animation';
   import { LEVEL_COLOR } from '../lib/sceneRenderer';
   import { t } from '../lib/settings.svelte';
+  import { FACINGS, type Facing } from '../lib/model';
 
   let { store }: { store: EditorStore } = $props();
 
@@ -22,6 +23,13 @@
   });
   const over = $derived(overMaxCount(infos));
   const single = $derived(n === 1 ? infos[store.selection[0]] : undefined);
+  const auto = $derived(store.project.settings.autoFacing !== false);
+  // what the selection looks toward: one explicit value, or automatic (unset)
+  const facingNow = $derived.by((): Facing | 'auto' | 'mixed' => {
+    const vals = new Set(sel.map((id) => store.set.positions[id]?.facing ?? 'auto'));
+    if (vals.size !== 1) return vals.size === 0 ? 'auto' : 'mixed';
+    return [...vals][0] as Facing | 'auto';
+  });
   const levels: StepLevel[] = ['ok', 'fast', 'over'];
   const maxPer5 = Math.round((8 / MAX_STRIDE) * 10) / 10;
 </script>
@@ -56,6 +64,43 @@
       </button>
     </div>
     {#if curved.length}<p class="muted">{t('path.hint')}</p>{/if}
+    <h3>{t('path.facing')}</h3>
+    <div class="btns" role="group" aria-label={t('path.facing')} data-testid="path-facing">
+      {#if auto}
+        <button
+          class="btn"
+          class:sel={facingNow === 'auto'}
+          aria-pressed={facingNow === 'auto'}
+          disabled={n === 0}
+          onclick={() => store.setFacing(store.selection, undefined)}
+          data-testid="facing-auto"
+        >
+          {t('path.facing.auto')}
+        </button>
+      {/if}
+      {#each FACINGS as f (f)}
+        <button
+          class="btn"
+          class:sel={facingNow === f || (!auto && facingNow === 'auto' && f === 'move')}
+          aria-pressed={facingNow === f || (!auto && facingNow === 'auto' && f === 'move')}
+          disabled={n === 0}
+          onclick={() => store.setFacing(store.selection, f)}
+          data-testid="facing-{f}"
+        >
+          {t(`path.facing.${f}`)}
+        </button>
+      {/each}
+    </div>
+    <p class="muted">{t('path.facing.hint')}</p>
+    <label class="check">
+      <input
+        type="checkbox"
+        checked={auto}
+        onchange={(e) => store.setSetting('autoFacing', e.currentTarget.checked)}
+        data-testid="facing-auto-setting"
+      />
+      <span>{t('path.facing.autoSetting')}<small class="muted"> {t('path.facing.autoHint')}</small></span>
+    </label>
     {#if hidden > 0}
       <p class="muted" data-testid="path-handles-cap">
         {t('path.handlesCap', { shown: MAX_HANDLES, n: curved.length })}

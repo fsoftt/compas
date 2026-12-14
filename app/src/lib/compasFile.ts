@@ -165,10 +165,18 @@ export function validateProject(input: unknown): Project {
         delete pos.path;
       }
       if (pos.path !== undefined && pos.path !== 'curve' && pos.path !== 'straight') delete pos.path;
+      if (
+        pos.facing !== undefined &&
+        pos.facing !== 'move' &&
+        pos.facing !== 'front' &&
+        pos.facing !== 'back'
+      )
+        delete pos.facing;
     }
   }
   if (new Set(raw.performers.map((x) => (x as { id: string }).id)).size !== raw.performers.length)
     throw new ImportError('schema');
+  if (isObj(raw.settings) && typeof raw.settings.autoFacing !== 'boolean') delete raw.settings.autoFacing;
   const now = Date.now();
   const m = raw.music;
   const music = isObj(m)

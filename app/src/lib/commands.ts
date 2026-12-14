@@ -1,7 +1,7 @@
 import { followCtrl } from './animation';
 import type { Pt } from './geometry';
 import type { Command } from './history';
-import type { DrillSet, Performer, PathKind, Project, Section, SetPosition } from './model';
+import type { DrillSet, Facing, Performer, PathKind, Project, Section, SetPosition } from './model';
 
 /** `setId`: the set a command changes, so undo/redo can jump there instead of changing something off-screen. */
 export type ProjectCommand = Command<Project> & { setId?: string };
@@ -363,6 +363,29 @@ export function setPaths(
     mergeKey,
     apply: (p) => all.forEach((c) => applyPath(find(p)?.positions[c.id], c.to)),
     revert: (p) => all.forEach((c) => applyPath(find(p)?.positions[c.id], c.from)),
+  };
+}
+
+export interface FacingChange {
+  id: string;
+  from: Facing | undefined;
+  to: Facing | undefined;
+}
+
+/** Where performers look while walking into a set (undefined: automatic). */
+export function setFacings(setId: string, changes: FacingChange[], label = 'facing'): ProjectCommand {
+  const all = changes.map((c) => ({ ...c }));
+  const put = (p: Project, id: string, f: Facing | undefined) => {
+    const pos = p.sets.find((s) => s.id === setId)?.positions[id];
+    if (!pos) return;
+    if (f) pos.facing = f;
+    else delete pos.facing;
+  };
+  return {
+    label,
+    setId,
+    apply: (p) => all.forEach((c) => put(p, c.id, c.to)),
+    revert: (p) => all.forEach((c) => put(p, c.id, c.from)),
   };
 }
 
