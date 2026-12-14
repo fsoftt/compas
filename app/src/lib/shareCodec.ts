@@ -106,8 +106,8 @@ interface Header {
   sv: number;
   n?: string;
   v: VenueCode;
-  /** sets: [counts, hold, name?] */
-  s: [number, number, string?][];
+  /** sets: [counts, hold, name?, anchor measure?] */
+  s: [number, number, string?, number?][];
   /** sections: [name, prefix, color] */
   g: [string, string, string][];
   /** performers: [label, section index, color?, instrument?] */
@@ -147,8 +147,10 @@ export function encodeShare(p: Project, opts: ShareOptions = {}): string {
     sv: SCHEMA_VERSION,
     v: venueCode(p.venue),
     s: p.sets.map((s, i) => {
-      const row: [number, number, string?] = [i === 0 ? 0 : s.counts, s.hold || 0];
-      if (names && s.name) row.push(s.name);
+      const row: [number, number, string?, number?] = [i === 0 ? 0 : s.counts, s.hold || 0];
+      const anchor = i > 0 && s.anchorMeasure !== undefined ? s.anchorMeasure : undefined;
+      if ((names && s.name) || anchor !== undefined) row.push(names ? s.name : '');
+      if (anchor !== undefined) row.push(anchor);
       return row;
     }),
     g: p.sections.map((s) => [names ? s.name : '', s.prefix, s.color]),
@@ -282,6 +284,7 @@ export function decodeShare(data: string): SharedShow {
       name: text(row[2], 100) || `Set ${i + 1}`,
       counts: i === 0 ? 16 : posInt(row[0], 999, 16),
       hold: posInt(row[1], 999, 0),
+      ...(i > 0 && typeof row[3] === 'number' && row[3] >= 1 ? { anchorMeasure: posInt(row[3], 9999, 1) } : {}),
       ...(i === 0 && typeof h.sm === 'number' && h.sm > 1 ? { startMeasure: posInt(h.sm, 9999, 1) } : {}),
       positions: {} as Project['sets'][number]['positions'],
     };

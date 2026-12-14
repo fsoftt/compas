@@ -1,5 +1,8 @@
 import { deflateSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
+import { positionAt, buildTimeline } from './animation';
+import { buildPerformerSheet, measureLabels } from './sheets';
+import { compileTempo, planAnchors } from './tempo';
 import { createProject, defaultVenue, newSet, type Project } from './model';
 import {
   QUANT,
@@ -45,6 +48,50 @@ function show(nPerf: number, nSets: number, venue = defaultVenue('field')): Proj
 }
 
 describe('share codec', () => {
+  it('keeps the timing of anchored sets and tempo changes identical to the editor (60 performers)', () => {
+    const p = show(60, 8);
+    p.music!.segments = [
+      { startMeasure: 1, bpm: 96, beatsPerMeasure: 4 },
+      { startMeasure: 5, bpm: 132, beatsPerMeasure: 3 },
+      { startMeasure: 12, bpm: 80, beatsPerMeasure: 4 },
+    ];
+    p.sets[0].startMeasure = 3;
+    p.sets[2].anchorMeasure = 7;
+    p.sets[5].anchorMeasure = 20;
+    p.sets[3].hold = 5;
+    // what the editor stores after reconcileAnchors
+    const plan = planAnchors(p.sets, compileTempo(p.music!, 3));
+    plan.counts.forEach((c, i) => i > 0 && (p.sets[i].counts = c));
+    const q = decodeShare(encodeShare(p)).project;
+    expect(q.sets.map((s) => s.counts)).toEqual(p.sets.map((s) => (s === p.sets[0] ? 16 : s.counts)));
+    expect(q.sets[2].anchorMeasure).toBe(7);
+    expect(q.sets[5].anchorMeasure).toBe(20);
+    expect(q.sets[1].anchorMeasure).toBeUndefined();
+    expect(measureLabels(q)).toEqual(measureLabels(p));
+    const tp = buildTimeline(p.sets);
+    const tq = buildTimeline(q.sets);
+    expect(tq.total).toBe(tp.total);
+    for (let t = 0; t <= tp.total; t += 7.3) {
+      const a = positionAt(p, t);
+      const b = positionAt(q, t);
+      p.performers.forEach((pf, i) => {
+        expect(Math.abs(a[pf.id].x - b[q.performers[i].id].x)).toBeLessThan(0.14);
+        expect(Math.abs(a[pf.id].y - b[q.performers[i].id].y)).toBeLessThan(0.14);
+      });
+    }
+    const sa = buildPerformerSheet(p, p.performers[17].id)!;
+    const sb = buildPerformerSheet(q, q.performers[17].id)!;
+    expect(sb.rows.map((r) => [r.measure, r.counts, r.hold, r.name])).toEqual(
+      sa.rows.map((r) => [r.measure, r.counts, r.hold, r.name]),
+    );
+  });
+
+  it('still decodes links made before anchors were shared', () => {
+    const p = show(4, 3);
+    const got = decodeShare(encodeShare(p));
+    expect(got.project.sets.every((s) => s.anchorMeasure === undefined)).toBe(true);
+  });
+
   it('round trips within the quantization step', () => {
     const p = show(40, 10);
     p.sets[3].positions[p.performers[5].id] = { x: 30.3, y: 12.7, path: 'curve', ctrl: { x: 35.1, y: 20.9 } };
