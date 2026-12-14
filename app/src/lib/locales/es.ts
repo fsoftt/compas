@@ -371,4 +371,5 @@ export const es: Record<string, string> = {
   'settings.storage.persisted': 'Almacenamiento permanente activo: el navegador no borrará tus coreografías.',
   'settings.storage.notPersisted': 'Sin protección: el navegador podría borrar los datos si falta espacio.',
   'settings.storage.denied': 'El navegador no concedió el almacenamiento permanente.',
+  'venue.audienceFront': 'PÚBLICO / FRENTE',
 };

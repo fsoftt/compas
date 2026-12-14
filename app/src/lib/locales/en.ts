@@ -367,4 +367,5 @@ export const en: Record<string, string> = {
   'settings.storage.persisted': 'Persistent storage is on: the browser will not clear your drills.',
   'settings.storage.notPersisted': 'Not protected: the browser may clear the data when space runs low.',
   'settings.storage.denied': 'The browser did not grant persistent storage.',
+  'venue.audienceFront': 'AUDIENCE / FRONT',
 };

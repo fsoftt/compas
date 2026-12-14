@@ -340,7 +340,7 @@ export async function buildSheetsPdf(
       const frame = new Frame({ x: colX.map, y: top - rowH + 4, w: mapW, h: rowH - 8 }, win);
       const key = `${p.venue.type}|${vkey(win)}`;
       let prims = diagrams.get(key);
-      if (!prims) diagrams.set(key, (prims = venuePrims(p.venue, win, true)));
+      if (!prims) diagrams.set(key, (prims = venuePrims(p.venue, win, true, ctx.t('venue.audienceFront'))));
       drawPrims(ctx, pg, frame, prims);
       for (const q of p.performers) {
         const pos = set.positions[q.id];
@@ -402,7 +402,7 @@ export async function buildOverviewPdf(
     const prevPts = prev ? p.performers.map((q) => prev.positions[q.id]).filter(Boolean) : [];
     const win = drawWindow(p.venue, o.paths ? [...pts, ...prevPts] : pts, 60);
     const frame = new Frame({ x: M, y: M + 14, w: W - 2 * M, h: H - 2 * M - 52 }, win);
-    drawPrims(ctx, pg, frame, venuePrims(p.venue, win));
+    drawPrims(ctx, pg, frame, venuePrims(p.venue, win, false, ctx.t('venue.audienceFront')));
     if (o.paths && prev) {
       for (const q of p.performers) {
         const a = prev.positions[q.id];
