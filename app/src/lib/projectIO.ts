@@ -185,7 +185,7 @@ export async function commitImport(
   return saved;
 }
 
-/** A copy of a stored project (new id, audio copied under a new key). */
+/** A copy of a stored project (new id). The audio file is shared with the original (reference counted), not copied. */
 export async function duplicateProject(id: string, suffix: string): Promise<Project | undefined> {
   const src = await getProject(id);
   if (!src) return undefined;
@@ -193,16 +193,6 @@ export async function duplicateProject(id: string, suffix: string): Promise<Proj
   p.id = newId();
   p.name = `${src.name} ${suffix}`;
   p.createdAt = Date.now();
-  if (src.music?.audioId && p.music) {
-    const blob = await loadAudio(src.music.audioId);
-    if (blob) {
-      p.music.audioId = newAudioId(p.id);
-      await saveAudio(p.music.audioId, blob);
-    } else {
-      delete p.music.audioId;
-      delete p.music.audio;
-    }
-  }
   return saveProject(p, Date.now());
 }
 

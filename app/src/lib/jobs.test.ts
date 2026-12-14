@@ -6,7 +6,7 @@ import { runJob } from './jobs';
 import { commitImport, duplicateProject } from './projectIO';
 import { templateStore } from './storage';
 import { _resetDb, getProject, listProjects, saveProject } from './storage';
-import { loadAudio, saveAudio } from './audioStore';
+import { deleteProjectAndAudio, loadAudio, saveAudio } from './audioStore';
 import { createProject, defaultVenue, newSet, type Project } from './model';
 
 beforeEach(async () => {
@@ -69,7 +69,7 @@ describe('import commit and duplicate', () => {
     const out = await commitImport({ project: p }, 'copy');
     expect(out.music!.audioId).toBeUndefined();
   });
-  it('duplicate copies the project and its audio under new keys', async () => {
+  it('duplicate shares the audio id and the file survives until the last user goes', async () => {
     const p = make();
     p.music!.audioId = 'audio-1';
     await saveAudio('audio-1', new Blob(['abc']));
@@ -77,8 +77,13 @@ describe('import commit and duplicate', () => {
     const d = (await duplicateProject(p.id, '(copia)'))!;
     expect(d.id).not.toBe(p.id);
     expect(d.name).toBe('Show (copia)');
-    expect(d.music!.audioId).not.toBe('audio-1');
-    expect((await loadAudio(d.music!.audioId!))!.size).toBe(3);
+    expect(d.music!.audioId).toBe('audio-1');
+    expect((await loadAudio('audio-1'))!.size).toBe(3);
+    await deleteProjectAndAudio(p.id);
+    expect((await loadAudio('audio-1'))!.size).toBe(3);
+    await deleteProjectAndAudio(d.id);
+    expect(await loadAudio('audio-1')).toBeUndefined();
+    await saveProject(p);
     expect((await getProject(p.id))!.music!.audioId).toBe('audio-1');
     expect(d.sets).toEqual(p.sets);
     expect(await duplicateProject('nope', 'x')).toBeUndefined();
