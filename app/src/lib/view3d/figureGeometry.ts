@@ -16,12 +16,22 @@ import {
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { HANDS, HAT, solveHands, type InstrumentId, type V3 } from './figurePose';
+import { FREE_ARMS, HANDS, HAT, solveHands, type InstrumentId, type V3 } from './figurePose';
 
 /** Which part of the body a vertex belongs to (the vertex shader swings the legs and waves the cloth). */
-export const PART = { body: 0, thighL: 1, shinL: 2, thighR: 3, shinR: 4, cloth: 5, clothBack: 6 } as const;
+export const PART = {
+  body: 0,
+  thighL: 1,
+  shinL: 2,
+  thighR: 3,
+  shinR: 4,
+  cloth: 5,
+  clothBack: 6,
+  armL: 7,
+  armR: 8,
+} as const;
 /** How a vertex is coloured: its own colour, or one derived from the performer's section colour. */
-export const TINT = { none: 0, section: 1, light: 2, dark: 3 } as const;
+export const TINT = { none: 0, section: 1, light: 2, dark: 3, skin: 4, hair: 5 } as const;
 
 interface Mat {
   color?: string;
@@ -36,7 +46,11 @@ const BRASS = '#e0a916';
 const SILVER = '#d4d9e2';
 const BLACK = '#17171c';
 const WHITE = '#f4f2ea';
-const SKIN = '#e0ac84';
+// skin and hair take the performer's own colours in the shader (TINT.skin / TINT.hair); these multiply them
+const SKIN: Mat = { tint: TINT.skin };
+const NOSE: Mat = { tint: TINT.skin, color: '#f2d2c8' };
+const HAIR: Mat = { tint: TINT.hair };
+const BROW = '#2b2018';
 const PANTS = '#25252f';
 const SHOE = '#0f0f12';
 const HEAD_WHITE = '#f1efe6';
@@ -186,17 +200,31 @@ function human(a: Acc, id: InstrumentId) {
     a.limb([0.13, 1.42, 0.098], [-0.1, 1.0, 0.118], 0.022, 0.022, { color: WHITE }, 4);
   }
   if (!a.lo)
-    for (const s of [1, -1]) a.ball([s * 0.2, 1.46, 0], 0.07, 0.03, 0.06, { color: BRASS, metal: 0.8 });
+    for (const s of [1, -1]) a.ball([s * 0.2, 1.46, 0], 0.07, 0.03, 0.06, { color: BRASS, metal: 0.8 }, 5, 3);
 
   // neck + head
-  a.lm([0, 1.45, 0], [0, 1.55, 0], 0.045, 0.04, { color: SKIN });
-  a.ball([0, 1.64, 0.004], 0.092, 0.115, 0.1, { color: SKIN }, a.seg(10, 6), a.seg(7, 5));
+  a.lm([0, 1.45, 0], [0, 1.55, 0], 0.045, 0.04, SKIN);
+  a.ball([0, 1.64, 0.004], 0.092, 0.115, 0.1, SKIN, a.seg(10, 6), a.seg(7, 5));
   if (!a.lo) {
-    // nose + eyes so the head reads as a face from the front
-    a.ball([0, 1.635, 0.1], 0.016, 0.022, 0.02, { color: '#d39a73' }, 5, 4);
-    for (const s of [1, -1])
-      a.ball([s * 0.036, 1.665, 0.088], 0.012, 0.012, 0.01, { color: '#1a1a1a' }, 4, 3);
+    // a face that reads from the front: nose, eyes with whites, brows, mouth, ears
+    a.ball([0, 1.632, 0.1], 0.014, 0.02, 0.02, NOSE, 5, 3);
+    for (const s of [1, -1]) {
+      a.ball([s * 0.036, 1.664, 0.087], 0.016, 0.011, 0.009, { color: WHITE }, 5, 3);
+      a.ball([s * 0.036, 1.664, 0.0925], 0.0075, 0.0075, 0.005, { color: '#15151a' }, 4, 3);
+      a.box(
+        [s * 0.037, 1.69, 0.084],
+        [0.036, 0.007, 0.012],
+        { color: BROW },
+        new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -s * 0.18),
+      );
+      a.ball([s * 0.092, 1.636, 0.0], 0.01, 0.022, 0.016, SKIN, 4, 3);
+    }
+    a.box([0, 1.596, 0.096], [0.036, 0.007, 0.01], { color: '#7a3b36' });
   }
+
+  // hair under the hat (shows at the sides and the back; not every performer has it)
+  if ((hat === 'shako' || hat === 'busby') && !a.tiny)
+    a.ball([0, 1.664, -0.012], 0.098, 0.062, 0.104, HAIR, a.seg(8, 5), a.seg(4, 3));
 
   // hats and hair
   if (hat === 'shako') {
@@ -212,10 +240,10 @@ function human(a: Acc, id: InstrumentId) {
       [0, 1, 0],
       [
         [0.001, 0],
-        [0.04, 0.03],
-        [0.045, 0.12],
-        [0.02, 0.2],
-        [0.001, 0.22],
+        [0.036, 0.03],
+        [0.05, 0.1],
+        [0.04, 0.17],
+        [0.001, 0.215],
       ],
       { tint: TINT.light },
       a.seg(7, 5),
@@ -225,20 +253,24 @@ function human(a: Acc, id: InstrumentId) {
     a.limb([0, 1.7, 0], [0, 1.74, 0], 0.108, 0.108, { tint: TINT.section }, a.seg(10, 6));
     a.limb([0, 1.9, 0], [0, 1.93, 0], 0.13, 0.13, { color: BRASS, metal: 0.8 }, a.seg(10, 6));
     a.lathe(
-      [0, 1.99, 0],
+      [0, 1.96, 0],
       [0, 1, 0],
       [
         [0.001, 0],
-        [0.05, 0.04],
-        [0.05, 0.2],
-        [0.025, 0.34],
+        [0.06, 0.03],
+        [0.09, 0.11],
+        [0.095, 0.2],
+        [0.07, 0.3],
+        [0.03, 0.37],
         [0.001, 0.4],
       ],
       { color: WHITE },
-      a.seg(7, 5),
+      a.seg(8, 5),
     );
+    // a second tuft leaning back, so the plume has body rather than a single spike
+    a.ball([0, 2.2, -0.07], 0.07, 0.1, 0.08, { color: WHITE }, a.seg(7, 5), a.seg(5, 4));
   } else if (hat === 'tiara') {
-    a.ball([0, 1.72, 0], 0.095, 0.05, 0.1, { color: '#4a3220' }, a.seg(8, 5), a.seg(4, 3));
+    a.ball([0, 1.72, 0], 0.095, 0.05, 0.1, HAIR, a.seg(8, 5), a.seg(4, 3));
     a.limb([0, 1.755, 0], [0, 1.8, 0], 0.07, 0.07, { color: WHITE }, a.seg(7, 5));
     a.lathe(
       [0.04, 1.8, 0],
@@ -254,8 +286,8 @@ function human(a: Acc, id: InstrumentId) {
     );
   } else {
     // bare head: hair cap and a tail
-    a.ball([0, 1.68, -0.012], 0.099, 0.1, 0.104, { color: '#3a2a1e' }, a.seg(8, 5), a.seg(6, 4));
-    a.ball([0, 1.6, -0.1], 0.03, 0.09, 0.03, { color: '#3a2a1e' }, 5, 4);
+    a.ball([0, 1.68, -0.012], 0.099, 0.1, 0.104, HAIR, a.seg(8, 5), a.seg(6, 4));
+    a.ball([0, 1.6, -0.1], 0.03, 0.09, 0.03, HAIR, 5, 4);
     a.limb([0, 1.685, -0.004], [0, 1.715, -0.004], 0.1, 0.098, { tint: TINT.light }, a.seg(10, 6), true); // headband
   }
 
@@ -265,10 +297,10 @@ function human(a: Acc, id: InstrumentId) {
     [-1, PART.thighR, PART.shinR],
   ] as const) {
     const x = s * 0.092;
-    const t: Mat = legsSkin ? { color: SKIN, part: thigh } : { color: PANTS, part: thigh };
-    const sn: Mat = legsSkin ? { color: SKIN, part: shin } : { color: PANTS, part: shin };
+    const t: Mat = legsSkin ? { ...SKIN, part: thigh } : { color: PANTS, part: thigh };
+    const sn: Mat = legsSkin ? { ...SKIN, part: shin } : { color: PANTS, part: shin };
     a.lm([x, 0.93, 0], [x, 0.5, 0], 0.085, 0.063, t);
-    if (!a.lo) a.ball([x, 0.5, 0], 0.064, 0.064, 0.064, t, 6, 4);
+    if (!a.lo) a.ball([x, 0.5, 0], 0.064, 0.064, 0.064, t, 5, 3);
     a.lm([x, 0.5, 0], [x, 0.1, 0], 0.062, 0.045, sn);
     if (id === 'baton')
       a.limb([x, 0.3, 0], [x, 0.07, 0], 0.056, 0.047, { color: WHITE, part: shin }, a.seg(7, 5));
@@ -282,15 +314,17 @@ function human(a: Acc, id: InstrumentId) {
     [1, hands.L],
     [-1, hands.R],
   ] as const) {
-    void s;
-    a.lm(arm.shoulder, arm.elbow, 0.052, 0.045, jacket);
-    if (!a.lo) a.ball(arm.elbow, 0.047, 0.047, 0.047, jacket, 6, 4);
-    a.lm(arm.elbow, arm.wrist, 0.045, 0.036, lady && id === 'guard' ? { color: SKIN } : jacket);
+    // a performer with no instrument swings both arms while marching
+    const ap = FREE_ARMS[id] ? (s > 0 ? PART.armL : PART.armR) : PART.body;
+    const jk: Mat = { ...jacket, part: ap };
+    a.lm(arm.shoulder, arm.elbow, 0.052, 0.045, jk);
+    if (!a.lo) a.ball(arm.elbow, 0.047, 0.047, 0.047, jk, 5, 3);
+    a.lm(arm.elbow, arm.wrist, 0.045, 0.036, lady && id === 'guard' ? { ...SKIN, part: ap } : jk);
     const dir = v3(arm.wrist).sub(v3(arm.elbow)).normalize();
     const cuff = v3(arm.wrist).addScaledVector(dir, -0.06);
-    if (!a.tiny) a.lm([cuff.x, cuff.y, cuff.z], arm.wrist, 0.04, 0.04, { color: WHITE });
+    if (!a.tiny) a.lm([cuff.x, cuff.y, cuff.z], arm.wrist, 0.04, 0.04, { color: WHITE, part: ap });
     const hp = v3(arm.wrist).addScaledVector(dir, 0.045);
-    a.ball([hp.x, hp.y, hp.z], 0.048, 0.045, 0.048, { color: WHITE }, a.seg(8, 5), a.seg(6, 4));
+    a.ball([hp.x, hp.y, hp.z], 0.048, 0.045, 0.048, { color: WHITE, part: ap }, a.seg(6, 4), a.seg(4, 3));
   }
 }
 

@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  FREE_ARMS,
+  HAIR_COLORS,
   HANDS,
   INSTRUMENT_IDS,
+  armSwing,
   bodyBob,
+  legSwingAxis,
+  lookOf,
+  SKIN_TONES,
+  torsoSway,
   legAngles,
   normalizeInstrument,
   solveArm,
@@ -91,6 +98,76 @@ describe('arms', () => {
       // hands stay in front of / beside the body, never behind the back
       expect(HANDS[id].L[2]).toBeGreaterThan(-0.05);
       expect(HANDS[id].R[2]).toBeGreaterThan(-0.05);
+    }
+  });
+});
+
+describe('looks: skin and hair', () => {
+  const ids = Array.from({ length: 400 }, (_, i) => `id-${i}-${(i * 7919) % 1000}`);
+  it('is deterministic per id and independent of other performers', () => {
+    for (const id of ids.slice(0, 20)) expect(lookOf(id, 'trumpet')).toEqual(lookOf(id, 'trumpet'));
+  });
+  it('spreads the four skin tones about evenly', () => {
+    const n = [0, 0, 0, 0];
+    for (const id of ids) n[lookOf(id, 'trumpet').skin]++;
+    expect(n).toHaveLength(SKIN_TONES.length);
+    for (const c of n) expect(c).toBeGreaterThan(ids.length * 0.15);
+  });
+  it('shows hair under the hat on some, always without a hat', () => {
+    const hatted = ids.map((id) => lookOf(id, 'trumpet').hair);
+    const withHair = hatted.filter((h) => h >= 0).length;
+    expect(withHair).toBeGreaterThan(ids.length * 0.4);
+    expect(withHair).toBeLessThan(ids.length * 0.8);
+    for (const id of ids.slice(0, 50)) {
+      expect(lookOf(id, 'guard').hair).toBeGreaterThanOrEqual(0);
+      expect(lookOf(id, 'baton').hair).toBeGreaterThanOrEqual(0);
+    }
+    for (const h of hatted) expect(h).toBeLessThan(HAIR_COLORS.length);
+  });
+});
+
+describe('looser bodies', () => {
+  it('the torso sways only while walking, and not with reduced motion', () => {
+    const still = torsoSway(Math.PI / 2, 0);
+    expect(still).toEqual({ roll: 0, twist: 0 });
+    const walk = torsoSway(Math.PI / 2, 1);
+    expect(walk.roll).toBeGreaterThan(0);
+    expect(walk.roll).toBeLessThan(0.06);
+    expect(walk.twist).toBeGreaterThan(walk.roll);
+    expect(torsoSway(Math.PI / 2, 1, 0)).toEqual({ roll: 0, twist: 0 });
+    expect(torsoSway(-Math.PI / 2, 1).roll).toBeCloseTo(-walk.roll);
+  });
+  it('free arms swing against the leg of their side', () => {
+    const ph = Math.PI / 2; // left leg forward
+    expect(armSwing(ph, true, 1, 0.5)).toBeLessThan(0);
+    expect(armSwing(ph, false, 1, 0.5)).toBeGreaterThan(0);
+    expect(Math.abs(armSwing(ph, true, 0, 0.5))).toBe(0);
+    expect(Math.abs(armSwing(ph, true, 1, 0.5, 0))).toBe(0);
+  });
+  it('only the musician without an instrument leaves both arms free', () => {
+    expect(INSTRUMENT_IDS.filter((i) => FREE_ARMS[i])).toEqual(['generic']);
+  });
+});
+
+describe('legs that travel off the body front', () => {
+  it('walking forward swings about the usual hip axis', () => {
+    const [x, y, z] = legSwingAxis(0);
+    expect(x).toBeCloseTo(-1);
+    expect(y).toBe(0);
+    expect(z).toBeCloseTo(0);
+  });
+  it('a slide to the left swings the legs sideways, a backmarch reverses the swing', () => {
+    const left = legSwingAxis(Math.PI / 2);
+    expect(left[0]).toBeCloseTo(0);
+    expect(left[2]).toBeCloseTo(1);
+    const back = legSwingAxis(Math.PI);
+    expect(back[0]).toBeCloseTo(1);
+  });
+  it('the axis is horizontal and unit length', () => {
+    for (const a of [0, 0.7, 1.9, 3.1, -2]) {
+      const [x, y, z] = legSwingAxis(a);
+      expect(y).toBe(0);
+      expect(Math.hypot(x, z)).toBeCloseTo(1);
     }
   });
 });
