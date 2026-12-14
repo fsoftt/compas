@@ -330,6 +330,13 @@ test.describe('.compas for students', () => {
     await expect(page.getByTestId('import-choose')).toBeVisible();
     await expect(page.getByTestId('import-view')).toHaveClass(/primary/);
     await expect(page.getByTestId('import-edit')).not.toHaveClass(/primary/);
+    // the three buttons sit on one row (they used to wrap onto two lines)
+    const tops = await Promise.all(
+      ['import-cancel', 'import-edit', 'import-view'].map(
+        async (id) => (await page.getByTestId(id).boundingBox())!.y,
+      ),
+    );
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(4);
     await page.screenshot({ path: info.outputPath('drop-choose.png') });
     await page.getByTestId('import-view').click();
     await expect(page.getByTestId('viewer')).toBeVisible();

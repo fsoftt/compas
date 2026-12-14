@@ -93,7 +93,7 @@
     padding: 12px;
   }
   .dialog {
-    width: min(480px, 100%);
+    width: min(640px, 100%);
     padding: 20px;
     display: grid;
     gap: 14px;
@@ -106,5 +106,13 @@
     flex-wrap: wrap;
     gap: 8px;
     justify-content: flex-end;
+  }
+  @media (min-width: 700px) {
+    .actions {
+      flex-wrap: nowrap;
+    }
+    .actions :global(.btn) {
+      white-space: nowrap;
+    }
   }
 </style>
