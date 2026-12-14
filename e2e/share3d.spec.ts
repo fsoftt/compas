@@ -379,7 +379,10 @@ test.describe('3D view', () => {
     await v.getByTestId('viewer-music-input').setInputFiles(WAV);
     await expect(v.getByTestId('viewer-music-note')).toContainText(/Music loaded|Música cargada/);
     await expect(v.getByTestId('viewer-music-note')).not.toContainText('click-120.wav');
-    // next visit: the file is back without picking it again
+    // next visit: the file is back without picking it again (it is saved a moment after loading)
+    await expect
+      .poll(() => v.evaluate(() => localStorage.getItem('compas.viewer.audio')))
+      .toContain('click-120.wav');
     await v.reload();
     await v
       .getByTestId('viewer-who-skip')
