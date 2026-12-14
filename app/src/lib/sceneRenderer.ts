@@ -40,6 +40,12 @@ export interface SceneInput {
   trails?: Record<string, Pt[]> | null;
   /** Draggable control handles of curved paths into the current set (edit mode). */
   ctrlHandles?: { id: string; pt: Pt }[];
+  /** Red rings around dots that are too close (world space); drawn over the dots. */
+  rings?: Pt[];
+  /** Attention pulse where a problem was jumped to: `k` runs 0..1 over its life. */
+  pulse?: { x: number; y: number; k: number } | null;
+  /** A suggested bow for a path, drawn on top while it is previewed. */
+  fixPreview?: { a: Pt; b: Pt; ctrl: Pt } | null;
   /** Shape tool preview: target points and control handles (world space). */
   shape?: { points: Pt[]; controls: Pt[]; closed?: boolean } | null;
 }
@@ -185,6 +191,54 @@ export function drawScene(
       ctx.fillStyle = '#fff';
       ctx.fillText(pf.label, s.x, s.y + rpx + 2);
     }
+  }
+
+  // collisions: a red ring around every dot that is too close to another
+  if (inp.rings?.length) {
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    for (const w of inp.rings) {
+      const s = S(w);
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, rpx + 4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#e5173a';
+    for (const w of inp.rings) {
+      const s = S(w);
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, rpx + 4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  if (inp.pulse) {
+    const s = S(inp.pulse);
+    const k = inp.pulse.k;
+    ctx.strokeStyle = '#e5173a';
+    ctx.lineWidth = 4;
+    ctx.globalAlpha = Math.max(0, 1 - k * 0.8);
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, rpx * 2 + (Math.sin(k * 14) * 0.5 + 0.5) * 12 + k * 18, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  if (inp.fixPreview) {
+    const { a, b, ctrl } = inp.fixPreview;
+    const sa = S(a);
+    const sb = S(b);
+    const c = S(ctrl);
+    ctx.setLineDash([8, 5]);
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+    ctx.beginPath();
+    ctx.moveTo(sa.x, sa.y);
+    ctx.quadraticCurveTo(c.x, c.y, sb.x, sb.y);
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#3ddc84';
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
 
   // shape preview

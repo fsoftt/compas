@@ -47,6 +47,16 @@
             ? ' ⚠'
             : ''}
         </small>
+        {#if store.collide?.bySet[i]}
+          <span
+            class="issue"
+            role="img"
+            aria-label={t('collide.badge', { n: store.collide.bySet[i] })}
+            data-testid="set-issues"
+          >
+            ⚠{store.collide.bySet[i]}
+          </span>
+        {/if}
       </button>
     {/each}
   </div>

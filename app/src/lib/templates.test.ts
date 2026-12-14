@@ -22,7 +22,18 @@ describe('template library', () => {
   it('has letters A-Z, digits 0-9 and the named shapes', () => {
     const ids = builtinTemplates().map((t) => t.id);
     for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') expect(ids).toContain(`glyph:${ch}`);
-    for (const id of ['star', 'heart', 'arrow', 'diamond', 'cross', 'spiral', 'wedge', 'front', 'diagonal', 'concentric'])
+    for (const id of [
+      'star',
+      'heart',
+      'arrow',
+      'diamond',
+      'cross',
+      'spiral',
+      'wedge',
+      'front',
+      'diagonal',
+      'concentric',
+    ])
       expect(ids).toContain(id);
     expect(new Set(ids).size).toBe(ids.length);
   });
@@ -102,7 +113,8 @@ describe('filled shapes', () => {
     for (const p of pts) expect(pointInPolygon(p, t.outline!) || Math.abs(p.x) < 0.6).toBe(true);
     let minD = Infinity;
     for (let i = 0; i < pts.length; i++)
-      for (let j = i + 1; j < pts.length; j++) minD = Math.min(minD, Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y));
+      for (let j = i + 1; j < pts.length; j++)
+        minD = Math.min(minD, Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y));
     expect(minD).toBeGreaterThan(0.04);
   });
   it('handles a tiny count and a square', () => {

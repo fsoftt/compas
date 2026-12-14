@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { migrateProject, type Project } from './model';
 import type { Peaks } from './peaks';
+import type { Template } from './templates';
 import { sanitizeLoaded } from './sanitize';
 
 /** Migrate and clean a stored record: a corrupted project must open, not hang. */
@@ -11,12 +12,16 @@ interface CompasDB extends DBSchema {
   blobs: { key: string; value: Blob };
   /** Waveform peaks per audio file, so reopening a project does not decode the audio again. */
   peaks: { key: string; value: Peaks };
+  /** Reusable formations saved by the user (custom templates). */
+  templates: { key: string; value: StoredTemplate };
 }
+
+export type StoredTemplate = Template & { createdAt: number };
 
 let dbPromise: Promise<IDBPDatabase<CompasDB>> | undefined;
 
 function db(): Promise<IDBPDatabase<CompasDB>> {
-  dbPromise ??= openDB<CompasDB>('compas', 2, {
+  dbPromise ??= openDB<CompasDB>('compas', 3, {
     upgrade(d, oldVersion) {
       if (oldVersion < 1) {
         const store = d.createObjectStore('projects', { keyPath: 'id' });
@@ -24,6 +29,7 @@ function db(): Promise<IDBPDatabase<CompasDB>> {
         d.createObjectStore('blobs');
       }
       if (oldVersion < 2) d.createObjectStore('peaks');
+      if (oldVersion < 3) d.createObjectStore('templates', { keyPath: 'id' });
     },
   });
   return dbPromise;
@@ -84,5 +90,19 @@ export const peaksStore = {
   },
   async delete(key: string) {
     await (await db()).delete('peaks', key);
+  },
+};
+
+/** Custom templates: formations the user saved to reuse (IndexedDB, newest first). */
+export const templateStore = {
+  async list(): Promise<StoredTemplate[]> {
+    const all = await (await db()).getAll('templates');
+    return all.sort((a, b) => b.createdAt - a.createdAt);
+  },
+  async put(t: StoredTemplate) {
+    await (await db()).put('templates', t);
+  },
+  async delete(id: string) {
+    await (await db()).delete('templates', id);
   },
 };

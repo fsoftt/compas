@@ -66,6 +66,8 @@ export interface AssignOptions {
   sections?: (string | undefined)[];
   /** After assigning, swap targets of paths that cross when that leaves fewer crossings. */
   avoidCrossings?: boolean;
+  /** Start from the given order (performer i takes point i) instead of the optimal match. */
+  identity?: boolean;
 }
 
 const d2 = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -246,7 +248,11 @@ export function reduceCrossings(from: Pt[], to: Pt[], assign: number[], maxPasse
 /** The whole recipe. `from` and `to` have the same length; the result maps performer index -> target index. */
 export function assign(from: Pt[], to: Pt[], o: AssignOptions = {}): number[] {
   const metric = o.metric ?? 'total';
-  let a = o.sections ? assignBySection(from, to, o.sections, metric) : assignOptimal(from, to, metric);
+  let a = o.identity
+    ? from.map((_, i) => i)
+    : o.sections
+      ? assignBySection(from, to, o.sections, metric)
+      : assignOptimal(from, to, metric);
   if (o.avoidCrossings) a = reduceCrossings(from, to, a);
   return a;
 }

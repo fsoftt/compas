@@ -134,6 +134,14 @@ export interface ProjectSettings {
   /** Tempo of the first tempo-map segment, kept in step with it (the tempo map is the source of truth since v4). */
   tempo: number;
   easing: Easing;
+  /** Collision review: minimum distance between performers (steps). */
+  collideMin?: number;
+  /** Collision review: largest step size (steps per count). */
+  collideMaxStride?: number;
+  /** Pairs that may get close on purpose (`pairKey`s). */
+  collideIgnore?: string[];
+  /** Ring dots that get too close while editing and playing (default on). */
+  collideLive?: boolean;
   [key: string]: unknown;
 }
 

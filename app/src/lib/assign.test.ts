@@ -46,7 +46,11 @@ describe('hungarian', () => {
       const a = hungarian(cost);
       const got = a.reduce((s, j, i) => s + cost[i][j], 0);
       let best = Infinity;
-      for (const p of perms(n)) best = Math.min(best, p.reduce((s, j, i) => s + cost[i][j], 0));
+      for (const p of perms(n))
+        best = Math.min(
+          best,
+          p.reduce((s, j, i) => s + cost[i][j], 0),
+        );
       expect(got).toBe(best);
       expect(new Set(a).size).toBe(n);
     }

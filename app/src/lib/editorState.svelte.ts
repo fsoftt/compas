@@ -98,6 +98,8 @@ export class EditorStore {
   canRedo = $state(false);
   /** Bumped when the view should fit the current selection (e.g. after adding performers). */
   focusSeq = $state(0);
+  /** Collision review of this editor session (set by the editor screen): issues per set for the set chips. */
+  collide = $state.raw<{ bySet: number[] } | undefined>(undefined);
 
   private history = new History<Project>();
   private timer: ReturnType<typeof setTimeout> | undefined;

@@ -1,6 +1,7 @@
 import { dist, type Pt } from './geometry';
 import type { SnapMode } from './model';
 import { clampPoint, snapPoint } from './snap';
+import { placeTemplate, suggestWidth, templatePoints, type Template } from './templates';
 import {
   arcShape,
   autoGrid,
@@ -12,7 +13,7 @@ import {
   spacingForRadius,
 } from './shapes';
 
-export type ShapeKind = 'line' | 'block' | 'arc' | 'circle';
+export type ShapeKind = 'line' | 'block' | 'arc' | 'circle' | 'template';
 
 export interface ShapeState {
   kind: ShapeKind;
@@ -21,6 +22,39 @@ export interface ShapeState {
   rows: number;
   cols: number;
   spacing: number;
+  /** template: the shape; `pts` are [center, edge] where the edge sets width (2 x distance) and rotation. */
+  tpl?: Template;
+  /** template: fill the outline with a grid instead of walking along it. */
+  fill?: boolean;
+}
+
+/** A template placed around `c`, sized for n performers about `spacing` apart. */
+export function defaultTemplateShape(tpl: Template, c: Pt, n: number, fill = false, spacing = 2): ShapeState {
+  const width = suggestWidth(tpl, Math.max(2, n), fill, spacing);
+  return {
+    kind: 'template',
+    pts: [c, { x: c.x + width / 2, y: c.y }],
+    rows: 1,
+    cols: 1,
+    spacing,
+    tpl,
+    fill,
+  };
+}
+
+let lastNorm: { tpl: Template; n: number; fill: boolean; pts: Pt[] } | null = null;
+/** Template points in the template's box, remembered for the last request (the canvas asks every frame). */
+function normPoints(tpl: Template, n: number, fill: boolean): Pt[] {
+  if (lastNorm && lastNorm.tpl === tpl && lastNorm.n === n && lastNorm.fill === fill) return lastNorm.pts;
+  const pts = templatePoints(tpl, n, fill);
+  lastNorm = { tpl, n, fill, pts };
+  return pts;
+}
+
+/** Width (steps) and rotation (radians) of a placed template. */
+export function templateFrame(s: ShapeState): { width: number; angle: number } {
+  const [c, e] = s.pts;
+  return { width: 2 * dist(c, e), angle: Math.atan2(e.y - c.y, e.x - c.x) };
 }
 
 /** Initial shape centered on `c` for n performers. */
@@ -57,6 +91,8 @@ export function defaultShape(kind: ShapeKind, c: Pt, n: number, spacing = 2): Sh
       const r = Math.max(spacing, radiusForSpacing(spacing, n));
       return { kind, pts: [c, { x: c.x, y: c.y - r }], rows, cols, spacing };
     }
+    case 'template':
+      return defaultShape('line', c, n, spacing); // templates start from defaultTemplateShape
   }
 }
 
@@ -73,6 +109,11 @@ export function shapePoints(s: ShapeState, n: number): Pt[] {
       const [c, e] = s.pts;
       return circleShape(c, dist(c, e), n, Math.atan2(e.y - c.y, e.x - c.x));
     }
+    case 'template': {
+      if (!s.tpl) return [];
+      const { width, angle } = templateFrame(s);
+      return placeTemplate(normPoints(s.tpl, n, !!s.fill), s.pts[0], width, angle);
+    }
   }
 }
 
@@ -80,6 +121,13 @@ export function shapePoints(s: ShapeState, n: number): Pt[] {
 export const controlPoints = (s: ShapeState): Pt[] => s.pts;
 
 export function moveControl(s: ShapeState, idx: number, p: Pt): ShapeState {
+  if (s.kind === 'template') {
+    // the center drags the whole template; the edge handle scales and rotates it
+    const [c, e] = s.pts;
+    if (idx === 0) return { ...s, pts: [{ ...p }, { x: e.x + p.x - c.x, y: e.y + p.y - c.y }] };
+    if (dist(c, p) < 1) return s;
+    return { ...s, pts: [c, { ...p }] };
+  }
   const pts = s.pts.map((q, i) => (i === idx ? { ...p } : q));
   return { ...s, pts };
 }
