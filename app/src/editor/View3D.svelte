@@ -191,6 +191,10 @@
       frames: () => sc.frames,
       pixelRatio: () => sc.pixelRatio,
       setMode,
+      inspect: (id: string, d: number, th?: number, h?: number, ly?: number, solo?: boolean) => {
+        mode = 'free';
+        sc.inspect(id, d, th, h, ly, solo);
+      },
       reduced: sc.reducedMotion,
     };
     // measure once there is something drawn

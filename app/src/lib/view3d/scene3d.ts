@@ -1,13 +1,14 @@
 import {
   BoxGeometry,
   CanvasTexture,
-  CapsuleGeometry,
+  CircleGeometry,
   Color,
   CylinderGeometry,
   DirectionalLight,
   DynamicDrawUsage,
   Fog,
   HemisphereLight,
+  InstancedBufferAttribute,
   InstancedMesh,
   LinearMipmapLinearFilter,
   Mesh,
@@ -15,10 +16,11 @@ import {
   MeshLambertMaterial,
   PerspectiveCamera,
   PlaneGeometry,
+  PMREMGenerator,
   RingGeometry,
   Scene,
-  SphereGeometry,
   SRGBColorSpace,
+  type Texture,
   WebGLRenderer,
   type BufferGeometry,
   type Material,
@@ -48,6 +50,10 @@ import {
   type Pose,
 } from './cameraRig';
 import { venueCanvas } from './venueTexture';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { buildFigure } from './figureGeometry';
+import { figureMaterial, type FigureMaterial } from './figureMaterial';
+import { bodyBob, normalizeInstrument, INSTRUMENT_IDS, stepPhase, strideAmp, type InstrumentId } from './figurePose';
 
 /** Counts looked ahead to find which way a performer is heading. */
 export const LOOKAHEAD = 0.15;
@@ -68,6 +74,14 @@ export interface Stats {
   triangles: number;
 }
 
+interface FigureGroup {
+  kind: InstrumentId;
+  lod: 0 | 1;
+  mesh: InstancedMesh;
+  cap: number;
+  n: number;
+}
+
 const mulberry = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -80,17 +94,18 @@ export class Scene3D {
   private scene = new Scene();
   private camera: PerspectiveCamera;
   private owned: { dispose(): void }[] = [];
-  private bodyGeo: BufferGeometry;
-  private headGeo: BufferGeometry;
-  private visorGeo: BufferGeometry;
-  private bodyMat: Material;
-  private headMat: Material;
-  private visorMat: Material;
-  private body?: InstancedMesh;
-  private head?: InstancedMesh;
-  private visor?: InstancedMesh;
+  private figMat: FigureMaterial;
+  private templates = new Map<string, BufferGeometry>();
+  private groups: FigureGroup[] = [];
+  private kinds: InstrumentId[] = [];
+  private rgb = new Float32Array(0);
+  private lodDist: number;
+  private forceLo = false;
+  private hasFlags = false;
+  private soloId: string | undefined;
   private ring: Mesh;
   private beam: Mesh;
+  private glow: Mesh;
   private ids: string[] = [];
   private perfKey = '';
   private yaw = new Float32Array(0);
@@ -150,13 +165,22 @@ export class Scene3D {
 
     this.buildVenue(project);
 
-    // shared pieces of every performer
-    this.bodyGeo = this.own(new CapsuleGeometry(0.21, 0.82, 2, 6));
-    this.headGeo = this.own(new SphereGeometry(0.15, 8, 6));
-    this.visorGeo = this.own(new BoxGeometry(0.2, 0.05, 0.12));
-    this.bodyMat = this.own(new MeshLambertMaterial({ color: '#ffffff' }));
-    this.headMat = this.own(new MeshLambertMaterial({ color: '#e5b88f' }));
-    this.visorMat = this.own(new MeshLambertMaterial({ color: '#1d1c26' }));
+    // one material for all figures, with a cheap studio environment so the brass shines
+    let env: Texture | null = null;
+    try {
+      const pm = new PMREMGenerator(this.renderer);
+      const room = new RoomEnvironment();
+      const rt = pm.fromScene(room, 0.04);
+      env = rt.texture;
+      this.own(rt);
+      this.own(room as unknown as { dispose(): void });
+      pm.dispose();
+    } catch {
+      env = null;
+    }
+    this.figMat = this.own(figureMaterial(env));
+    this.lodDist = lowPower ? 22 : 40;
+    this.forceLo = lowPower && project.performers.length > 150;
     const ringGeo = this.own(new RingGeometry(0.5, 0.72, 28));
     ringGeo.rotateX(-Math.PI / 2);
     this.ring = new Mesh(ringGeo, this.own(new MeshBasicMaterial({ color: '#ffc83d' })));
@@ -167,7 +191,15 @@ export class Scene3D {
       this.own(new MeshBasicMaterial({ color: '#ffc83d', transparent: true, opacity: 0.55 })),
     );
     this.beam.visible = false;
-    this.scene.add(this.ring, this.beam);
+    const glowGeo = this.own(new CircleGeometry(1.3, 24));
+    glowGeo.rotateX(-Math.PI / 2);
+    this.glow = new Mesh(
+      glowGeo,
+      this.own(new MeshBasicMaterial({ color: '#ffc83d', transparent: true, opacity: 0.28, depthWrite: false })),
+    );
+    this.glow.position.y = 0.03;
+    this.glow.visible = false;
+    this.scene.add(this.ring, this.beam, this.glow);
 
     this.setPerformers(project.performers);
 
@@ -275,46 +307,67 @@ export class Scene3D {
   }
 
   // ---- performers -----------------------------------------------------------------------------
-  /** (Re)build the instanced figures. Cheap enough to redo when performers are added or removed. */
+  /** (Re)build the instanced figures: one mesh per instrument type and level of detail. */
   setPerformers(list: Performer[]) {
-    const key = list.map((p) => `${p.id}:${p.color}`).join('|');
-    if (key === this.perfKey && this.body) return;
+    const key = list.map((p) => `${p.id}:${p.color}:${p.instrument ?? p.section ?? ''}`).join('|');
+    if (key === this.perfKey && this.groups.length) return;
     this.perfKey = key;
-    for (const m of [this.body, this.head, this.visor]) {
-      if (m) {
-        this.scene.remove(m);
-        m.dispose();
-      }
-    }
+    this.clearGroups();
     const n = list.length;
     this.ids = list.map((p) => p.id);
     this.yaw = new Float32Array(n);
     this.walk = new Float32Array(n);
     this.px = new Float32Array(n);
     this.pz = new Float32Array(n);
-    const mk = (geo: BufferGeometry, mat: Material) => {
-      const m = new InstancedMesh(geo, mat, n);
-      m.instanceMatrix.setUsage(DynamicDrawUsage);
-      m.frustumCulled = false;
-      this.scene.add(m);
-      return m;
-    };
-    this.body = mk(this.bodyGeo, this.bodyMat);
-    this.head = mk(this.headGeo, this.headMat);
-    this.visor = mk(this.visorGeo, this.visorMat);
+    this.rgb = new Float32Array(n * 3);
+    this.kinds = list.map((p) => normalizeInstrument(p.instrument ?? p.section));
+    this.hasFlags = this.kinds.includes('guard');
     const c = new Color();
     list.forEach((p, i) => {
-      let hex = p.color;
       try {
-        c.set(hex);
+        c.set(p.color);
       } catch {
-        hex = '#888888';
-        c.set(hex);
+        c.set('#888888');
       }
-      this.body!.setColorAt(i, c);
+      this.rgb[i * 3] = c.r;
+      this.rgb[i * 3 + 1] = c.g;
+      this.rgb[i * 3 + 2] = c.b;
     });
-    if (this.body.instanceColor) this.body.instanceColor.needsUpdate = true;
+    for (const kind of INSTRUMENT_IDS) {
+      const cap = this.kinds.filter((k) => k === kind).length;
+      if (!cap) continue;
+      for (const lod of [0, 1] as const) {
+        const geo = this.template(kind, lod).clone();
+        geo.setAttribute('iCol', new InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(DynamicDrawUsage));
+        geo.setAttribute('iAnim', new InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(DynamicDrawUsage));
+        const mesh = new InstancedMesh(geo, this.figMat, cap);
+        mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+        mesh.frustumCulled = false;
+        mesh.count = 0;
+        this.scene.add(mesh);
+        this.groups.push({ kind, lod, mesh, cap, n: 0 });
+      }
+    }
     this.forced = true;
+  }
+
+  private template(kind: InstrumentId, lod: 0 | 1) {
+    const k = `${kind}:${lod}`;
+    let g = this.templates.get(k);
+    if (!g) {
+      g = buildFigure(kind, lod);
+      this.templates.set(k, g);
+    }
+    return g;
+  }
+
+  private clearGroups() {
+    for (const g of this.groups) {
+      this.scene.remove(g.mesh);
+      g.mesh.geometry.dispose();
+      g.mesh.dispose();
+    }
+    this.groups = [];
   }
 
   private computeFraming(project: Project): Framing {
@@ -353,6 +406,21 @@ export class Scene3D {
     if (mode === 'free') this.orbit = clampOrbit(poseToOrbit(this.pose), this.maxRadius);
     this._mode = mode;
     this.sinceSwitch = 0;
+    this.forced = true;
+  }
+  /** Test / photo hook: free camera at `dist` m from performer `id`, `theta` rad around them (0 = in front). */
+  inspect(id: string, dist: number, theta = 0, height = 1.3, lookY = 1.1, solo = false) {
+    const i = this.ids.indexOf(id);
+    if (i < 0) return;
+    this._mode = 'free';
+    this.orbit = {
+      target: v3(this.px[i], lookY, this.pz[i]),
+      radius: dist,
+      theta,
+      phi: Math.acos(Math.min(1, Math.max(-1, (height - lookY) / dist))),
+    };
+    this.soloId = solo ? id : undefined;
+    this.pose = orbitToPose(this.orbit, this.framing.fov);
     this.forced = true;
   }
   setFollow(id: string | undefined) {
@@ -404,7 +472,13 @@ export class Scene3D {
   }
   /** Lower the render resolution a notch (slow GPUs). Returns false when already at the floor. */
   lowerQuality(): boolean {
-    if (this.dpr <= 1) return false;
+    if (this.dpr <= 1) {
+      const was = this.forceLo;
+      this.forceLo = true;
+      this.forced = true;
+      return !was; // the simplified figures are one more step down
+    }
+    this.forceLo = true;
     this.dpr = Math.max(1, this.dpr * 0.75);
     this.renderer.setPixelRatio(this.dpr);
     this.renderer.setSize(this.w, this.h, false);
@@ -453,60 +527,76 @@ export class Scene3D {
     this.clock += dt;
     this.sinceSwitch += dt;
     const n = this.ids.length;
-    const body = this.body;
-    if (body && this.head && this.visor) {
-      const hideIdx = this._mode === 'foot' && this.followId ? this.ids.indexOf(this.followId) : -1;
-      const be = body.instanceMatrix.array as Float32Array;
-      const he = this.head.instanceMatrix.array as Float32Array;
-      const ve = this.visor.instanceMatrix.array as Float32Array;
-      const amp = this.reducedMotion ? 0 : 0.06;
-      for (let i = 0; i < n; i++) {
-        const id = this.ids[i];
-        const a = pos[id];
-        const o = i * 16;
-        if (!a) {
-          be.fill(0, o, o + 16);
-          he.fill(0, o, o + 16);
-          ve.fill(0, o, o + 16);
-          continue;
+    const hideIdx = this._mode === 'foot' && this.followId ? this.ids.indexOf(this.followId) : -1;
+    const motion = this.reducedMotion ? 0 : 1;
+    const cam = this.pose.pos;
+    const lod2 = this.lodDist * this.lodDist;
+    for (const g of this.groups) g.n = 0;
+    const slot = new Map<string, FigureGroup>();
+    for (const g of this.groups) slot.set(`${g.kind}:${g.lod}`, g);
+    for (let i = 0; i < n; i++) {
+      const id = this.ids[i];
+      const a = pos[id];
+      if (!a || i === hideIdx || (this.soloId && id !== this.soloId)) {
+        if (a) {
+          this.px[i] = a.x * M - this.venueW / 2;
+          this.pz[i] = a.y * M - this.venueH / 2;
         }
-        const b = ahead[id] ?? a;
-        const x = a.x * M - this.venueW / 2;
-        const z = a.y * M - this.venueH / 2;
-        const speed = Math.hypot(b.x - a.x, b.y - a.y) / LOOKAHEAD; // steps per count
-        const ty = targetYaw(b.x - a.x, b.y - a.y, WALK_MIN_SPEED * LOOKAHEAD);
-        const oldYaw = this.yaw[i];
-        this.yaw[i] = turnToward(oldYaw, ty ?? 0, Math.max(dt, 1 / 60), 9, this.reducedMotion);
-        const wt = speed > WALK_MIN_SPEED ? 1 : 0;
-        this.walk[i] += (wt - this.walk[i]) * Math.min(1, Math.max(dt, 1 / 60) * 10);
-        // still turning or settling into a walk: keep drawing
-        if (Math.abs(this.yaw[i] - oldYaw) > 1e-4 || Math.abs(wt - this.walk[i]) > 0.01) dirty = true;
-        this.px[i] = x;
-        this.pz[i] = z;
-        const bob = stepBob(count, this.walk[i], amp);
-        const s = Math.sin(this.yaw[i]);
-        const c = Math.cos(this.yaw[i]);
-        if (i === hideIdx) {
-          be.fill(0, o, o + 16);
-          he.fill(0, o, o + 16);
-          ve.fill(0, o, o + 16);
-          continue;
-        }
-        put(be, o, c, s, x, 0.75 + bob, z);
-        put(he, o, c, s, x, 1.52 + bob, z);
-        put(ve, o, c, s, x + s * 0.14, 1.555 + bob, z + c * 0.14);
+        continue;
       }
-      body.instanceMatrix.needsUpdate = true;
-      this.head.instanceMatrix.needsUpdate = true;
-      this.visor.instanceMatrix.needsUpdate = true;
+      const b = ahead[id] ?? a;
+      const x = a.x * M - this.venueW / 2;
+      const z = a.y * M - this.venueH / 2;
+      const speed = Math.hypot(b.x - a.x, b.y - a.y) / LOOKAHEAD; // steps per count
+      const ty = targetYaw(b.x - a.x, b.y - a.y, WALK_MIN_SPEED * LOOKAHEAD);
+      const oldYaw = this.yaw[i];
+      this.yaw[i] = turnToward(oldYaw, ty ?? 0, Math.max(dt, 1 / 60), 9, this.reducedMotion);
+      const wt = speed > WALK_MIN_SPEED ? 1 : 0;
+      this.walk[i] += (wt - this.walk[i]) * Math.min(1, Math.max(dt, 1 / 60) * 10);
+      // still turning or settling into a walk: keep drawing
+      if (Math.abs(this.yaw[i] - oldYaw) > 1e-4 || Math.abs(wt - this.walk[i]) > 0.01) dirty = true;
+      this.px[i] = x;
+      this.pz[i] = z;
+      const dx = x - cam.x;
+      const dz = z - cam.z;
+      const lod = this.forceLo || dx * dx + dz * dz + cam.y * cam.y > lod2 ? 1 : 0;
+      const g = slot.get(`${this.kinds[i]}:${lod}`)!;
+      const k = g.n++;
+      const s = Math.sin(this.yaw[i]);
+      const c = Math.cos(this.yaw[i]);
+      put(g.mesh.instanceMatrix.array as Float32Array, k * 16, c, s, x, bodyBob(count, this.walk[i], motion), z);
+      const col = g.mesh.geometry.getAttribute('iCol').array as Float32Array;
+      col[k * 3] = this.rgb[i * 3];
+      col[k * 3 + 1] = this.rgb[i * 3 + 1];
+      col[k * 3 + 2] = this.rgb[i * 3 + 2];
+      const an = g.mesh.geometry.getAttribute('iAnim').array as Float32Array;
+      an[k * 4] = stepPhase(count, ((i * 37) % 100) / 100 * 0.05);
+      an[k * 4 + 1] = this.walk[i];
+      an[k * 4 + 2] = strideAmp(speed);
+      an[k * 4 + 3] = motion;
     }
+    for (const g of this.groups) {
+      g.mesh.count = g.n;
+      g.mesh.visible = g.n > 0;
+      g.mesh.instanceMatrix.needsUpdate = true;
+      g.mesh.geometry.getAttribute('iCol').needsUpdate = true;
+      g.mesh.geometry.getAttribute('iAnim').needsUpdate = true;
+    }
+    this.figMat.userData.uTime.value = this.clock;
+    // flags wave on their own
+    if (this.hasFlags && !this.reducedMotion) dirty = true;
     // highlighted performer: ring and beam under / above them
     const hi = this.highlightId ? this.ids.indexOf(this.highlightId) : -1;
     const showMarker = hi >= 0 && !(this._mode === 'foot' && this.highlightId === this.followId);
-    this.ring.visible = this.beam.visible = showMarker;
+    this.ring.visible = this.beam.visible = this.glow.visible = showMarker;
     if (showMarker) {
       this.ring.position.set(this.px[hi], 0.04, this.pz[hi]);
       this.beam.position.set(this.px[hi], 3.5, this.pz[hi]);
+      this.glow.position.set(this.px[hi], 0.03, this.pz[hi]);
+      const pulse = this.reducedMotion ? 1 : 1 + 0.12 * Math.sin(this.clock * 3.2);
+      this.glow.scale.setScalar(pulse);
+      this.ring.scale.setScalar(this.reducedMotion ? 1 : 1 + 0.05 * Math.sin(this.clock * 3.2));
+      if (!this.reducedMotion) dirty = true;
     }
     // camera
     const des = this.desired();
@@ -538,12 +628,9 @@ export class Scene3D {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
-    for (const m of [this.body, this.head, this.visor]) {
-      if (m) {
-        this.scene.remove(m);
-        m.dispose();
-      }
-    }
+    this.clearGroups();
+    for (const t of this.templates.values()) t.dispose();
+    this.templates.clear();
     for (const o of this.owned) o.dispose();
     this.owned = [];
     this.scene.clear();

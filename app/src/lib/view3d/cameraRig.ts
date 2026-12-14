@@ -50,7 +50,7 @@ const hfovOf = (f: Framing) => 2 * Math.atan(Math.tan((f.fov * Math.PI) / 360) *
 export function standPose(f: Framing): Pose {
   const el = 0.5; // elevation of the line of sight (rad)
   const v = (f.fov * Math.PI) / 180;
-  const d = Math.max(14, fitDist(f.halfX * 1.12, hfovOf(f)), fitDist(f.halfZ * 1.3 + 4, v) * 1.1);
+  const d = Math.max(14, fitDist(f.halfX * 1.12, hfovOf(f)), fitDist(f.halfZ * 1.1 + 3.5, v));
   if (f.sidewalkZ !== undefined) {
     // along the street from the sidewalk, a little above the heads
     const along = Math.max(18, fitDist(f.halfX * 1.1, hfovOf(f)) * 0.9);
