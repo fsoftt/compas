@@ -34,6 +34,7 @@ describe('audio file check', () => {
     expect(extOf('x.tar.MP3')).toBe('mp3');
     expect(formatBytes(2048)).toBe('2 KB');
     expect(formatBytes(5 * 1024 * 1024)).toBe('5.0 MB');
+    expect(formatBytes(10 * 1024 ** 3 + 100 * 1024 ** 2)).toBe('10.1 GB');
     expect(formatDuration(185.4)).toBe('3:05');
   });
 });
