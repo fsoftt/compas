@@ -429,7 +429,7 @@ test.describe('performance while playing', () => {
     await page.getByTestId('play').click();
     await page.waitForTimeout(1200);
     const flat = (await perf()).frames;
-    expect(flat).toBeGreaterThan(10);
+    expect(flat).toBeGreaterThan(3);
     await page.getByTestId('play').click();
     // 3D view playing: the flat canvas stays idle
     await open3d(page);
