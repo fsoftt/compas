@@ -61,14 +61,14 @@ export function encodeShare(p: Project, opts: ShareOptions = {}): string {
     }),
   );
   if (k.length) h.k = k;
-  const fc: NonNullable<Header['fc']> = [];
+  const fa: NonNullable<Header['fa']> = [];
   p.sets.forEach((s, si) =>
     p.performers.forEach((pf, pi) => {
       const f = si > 0 ? s.positions[pf.id]?.facing : undefined;
-      if (f) fc.push([si, pi, FACING_CODE[f]]);
+      if (f) fa.push([si, pi, FACING_CODE[f]]);
     }),
   );
-  if (fc.length) h.fc = fc;
+  if (fa.length) h.fa = fa;
   const w = new Writer();
   const { w: vw, h: vh } = venueSize(p.venue);
   const prev: { x: number; y: number }[] = p.performers.map(() => ({ x: q(vw / 2), y: q(vh / 2) }));

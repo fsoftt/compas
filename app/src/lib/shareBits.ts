@@ -102,7 +102,7 @@ export interface Header {
   /** quantized curve control points: [set, performer index in `f`, x, y] (absolute, in `QUANT` or, format 2, 1/FOCUS_QUANT steps) */
   k?: [number, number, number, number][];
   /** facing while walking into a set: [set, performer index, 1 front | 2 back | 3 move] (explicit choices only) */
-  fc?: [number, number, number][];
+  fa?: [number, number, number][];
   /** automatic facing switched off */
   af?: 0;
   /** music: offset, countUnit, playIntro, segments, audio hint */
@@ -303,9 +303,13 @@ export function applyCurves(
 }
 
 /** Facing of the header (full links only), onto decoded sets. */
-export function applyFacings(h: Header, sets: ReturnType<typeof buildSets>, performers: Project['performers']) {
-  if (!Array.isArray(h.fc)) return;
-  for (const f of h.fc.slice(0, MAX_CELLS)) {
+export function applyFacings(
+  h: Header,
+  sets: ReturnType<typeof buildSets>,
+  performers: Project['performers'],
+) {
+  if (!Array.isArray(h.fa)) return;
+  for (const f of h.fa.slice(0, MAX_CELLS)) {
     if (!Array.isArray(f) || f.length < 3) continue;
     const pos = sets[f[0]]?.positions[performers[f[1]]?.id];
     const facing = f[2] === 1 ? 'front' : f[2] === 2 ? 'back' : f[2] === 3 ? 'move' : undefined;
