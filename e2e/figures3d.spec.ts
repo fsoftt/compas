@@ -124,6 +124,7 @@ test('mixed band: marking time moves the legs, reduced motion keeps a still pose
   page,
   browser,
 }) => {
+  test.skip(test.info().project.name === 'mobile', 'pixel comparison of the legs is checked on desktop');
   void browser;
   await openProject(page, 'field', 'Paso');
   await addPerformers(page, 1, 'guard');
