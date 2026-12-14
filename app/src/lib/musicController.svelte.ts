@@ -1,11 +1,12 @@
 import { AudioAnalyzer } from './audioAnalysis';
 import type { AudioEngine } from './audioEngine';
-import { cachedPeaks, loadAudio, newAudioId, removeAudio, saveAudio } from './audioStore';
+import { cachedPeaks, loadAudio, newAudioId, releaseAudio, saveAudio } from './audioStore';
 import { checkAudioFile } from './audioFile';
 import type { EditorStore } from './editorState.svelte';
 import type { AudioInfo } from './model';
 import { peaksStore } from './storage';
 import type { BpmEstimate } from './bpm';
+import type { BandPiece } from './bands';
 
 export type MusicError = '' | 'unsupported' | 'empty' | 'tooBig' | 'decode' | 'storage' | 'load';
 
@@ -110,7 +111,7 @@ export class MusicController {
       if (this.store.speed < 0.5 || this.store.speed > 1.5) this.store.speed = 1;
       this.large = check.warn;
       await this.store.flush();
-      void removeAudio(old);
+      void releaseAudio(old);
     } catch {
       this.error = 'load';
     } finally {
@@ -131,7 +132,37 @@ export class MusicController {
     this.large = false;
     this.suggestion = undefined;
     await this.store.flush();
-    await removeAudio(id);
+    await releaseAudio(id);
+  }
+
+  /**
+   * Use a band piece: its tempo map and audio. The audio is shared with the band (same id, no copy);
+   * the project's own previous audio is released unless something else uses it.
+   */
+  async usePiece(piece: BandPiece) {
+    const old = this.store.music.audioId;
+    this.seq++;
+    this.store.pause();
+    this.engine.unload();
+    this.store.audioReady = false;
+    this.store.peaks = undefined;
+    this.error = '';
+    this.suggestion = undefined;
+    this.store.updateMusic((mu) => {
+      mu.offset = piece.music.offset;
+      mu.countUnit = piece.music.countUnit;
+      mu.segments = structuredClone(piece.music.segments);
+      if (piece.audioId && piece.audio) {
+        mu.audioId = piece.audioId;
+        mu.audio = { ...piece.audio };
+      } else {
+        delete mu.audioId;
+        delete mu.audio;
+      }
+    });
+    await this.store.flush();
+    if (old && old !== piece.audioId) await releaseAudio(old);
+    await this.init();
   }
 
   /** Ask the worker for a tempo estimate. Shown as a suggestion only. */

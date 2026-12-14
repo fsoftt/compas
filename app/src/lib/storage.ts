@@ -2,6 +2,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { migrateProject, type Project } from './model';
 import type { Peaks } from './peaks';
 import type { Template } from './templates';
+import type { Band } from './bands';
 import { sanitizeLoaded } from './sanitize';
 
 /** Migrate and clean a stored record: a corrupted project must open, not hang. */
@@ -14,6 +15,8 @@ interface CompasDB extends DBSchema {
   peaks: { key: string; value: Peaks };
   /** Reusable formations saved by the user (custom templates). */
   templates: { key: string; value: StoredTemplate };
+  /** Bands: roster of musicians plus repertoire of pieces. */
+  bands: { key: string; value: Band };
 }
 
 export type StoredTemplate = Template & { createdAt: number };
@@ -21,7 +24,7 @@ export type StoredTemplate = Template & { createdAt: number };
 let dbPromise: Promise<IDBPDatabase<CompasDB>> | undefined;
 
 function db(): Promise<IDBPDatabase<CompasDB>> {
-  dbPromise ??= openDB<CompasDB>('compas', 3, {
+  dbPromise ??= openDB<CompasDB>('compas', 4, {
     upgrade(d, oldVersion) {
       if (oldVersion < 1) {
         const store = d.createObjectStore('projects', { keyPath: 'id' });
@@ -30,6 +33,7 @@ function db(): Promise<IDBPDatabase<CompasDB>> {
       }
       if (oldVersion < 2) d.createObjectStore('peaks');
       if (oldVersion < 3) d.createObjectStore('templates', { keyPath: 'id' });
+      if (oldVersion < 4) d.createObjectStore('bands', { keyPath: 'id' });
     },
   });
   return dbPromise;
@@ -104,5 +108,24 @@ export const templateStore = {
   },
   async delete(id: string) {
     await (await db()).delete('templates', id);
+  },
+};
+
+/** Bands (rosters and repertoire), newest first. */
+export const bandStore = {
+  async list(): Promise<Band[]> {
+    const all = await (await db()).getAll('bands');
+    return all.sort((a, b) => b.updatedAt - a.updatedAt);
+  },
+  async get(id: string): Promise<Band | undefined> {
+    return (await db()).get('bands', id);
+  },
+  async put(b: Band, updatedAt = Date.now()): Promise<Band> {
+    const next = { ...b, updatedAt };
+    await (await db()).put('bands', next);
+    return next;
+  },
+  async delete(id: string) {
+    await (await db()).delete('bands', id);
   },
 };

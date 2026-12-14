@@ -3,6 +3,7 @@ import { migrateProject, SCHEMA_VERSION, venueSize, type Project } from './model
 import { sanitizeSegments } from './tempo';
 import { MAX_COORD, MAX_COUNTS, MAX_PERFORMERS, MAX_SETS } from './sanitize';
 import type { StoredTemplate } from './storage';
+import { sanitizeBands, portablePiece, type Band } from './bands';
 
 /** `.compas` = a zip with `project.json` ({format, version, project}) and optionally `audio/<file>`. */
 export const COMPAS_EXT = '.compas';
@@ -41,6 +42,8 @@ export interface Unpacked {
   audio?: AudioPayload;
   /** The author's custom shape templates (optional `templates.json`), already sanitized. */
   templates?: StoredTemplate[];
+  /** Band(s) the show was made from (optional `band.json`), sanitized; pieces carry no audio. */
+  bands?: Band[];
 }
 
 export const MAX_TEMPLATES = 200;
@@ -52,7 +55,12 @@ const MAX_TPL_JSON = 4 * 1024 * 1024;
 const safeName = (n: string) => n.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').slice(0, 120) || 'audio';
 
 /** Zip a project (and its audio). The audio is stored, not deflated: it is already compressed. */
-export function packCompas(project: Project, audio?: AudioPayload, templates?: StoredTemplate[]): Uint8Array {
+export function packCompas(
+  project: Project,
+  audio?: AudioPayload,
+  templates?: StoredTemplate[],
+  bands?: Band[],
+): Uint8Array {
   const doc = { format: FORMAT, version: SCHEMA_VERSION, project };
   const files: Record<string, Uint8Array | [Uint8Array, { level: 0 | 6 }]> = {
     'project.json': [strToU8(JSON.stringify(doc)), { level: 6 }],
@@ -60,6 +68,17 @@ export function packCompas(project: Project, audio?: AudioPayload, templates?: S
   if (templates?.length)
     files['templates.json'] = [
       strToU8(JSON.stringify({ format: FORMAT, templates: templates.slice(0, MAX_TEMPLATES) })),
+      { level: 6 },
+    ];
+  if (bands?.length)
+    files['band.json'] = [
+      strToU8(
+        JSON.stringify({
+          format: 'compasband',
+          version: 2,
+          bands: bands.slice(0, 20).map((b) => ({ ...b, pieces: b.pieces?.map((p) => portablePiece(p)) })),
+        }),
+      ),
       { level: 6 },
     ];
   if (audio) files[`audio/${safeName(audio.name)}`] = [audio.bytes, { level: 0 }];
@@ -115,7 +134,10 @@ export function validateProject(input: unknown): Project {
     )
       throw new ImportError('schema');
     pf.label = clip(pf.label, 60);
+    if (pf.name !== undefined) pf.name = typeof pf.name === 'string' ? clip(pf.name, 60) : undefined;
   }
+  if (raw.bandId !== undefined && !(typeof raw.bandId === 'string' && raw.bandId.length <= 100))
+    delete raw.bandId;
   for (const s of raw.sets) {
     if (!isObj(s) || typeof s.id !== 'string' || !isObj(s.positions)) throw new ImportError('schema');
     s.counts = int(s.counts, 1, MAX_COUNTS, 16);
@@ -185,8 +207,14 @@ export function unpackCompas(bytes: Uint8Array, limits: ImportLimits = DEFAULT_L
         total += f.originalSize;
         if (total > limits.maxUncompressed) throw new ImportError('tooBig');
         if (f.name === 'project.json' && f.originalSize > limits.maxJson) throw new ImportError('tooBig');
-        if (f.name === 'templates.json' && f.originalSize > MAX_TPL_JSON) return false;
-        return f.name === 'project.json' || f.name === 'templates.json' || f.name.startsWith('audio/');
+        if ((f.name === 'templates.json' || f.name === 'band.json') && f.originalSize > MAX_TPL_JSON)
+          return false;
+        return (
+          f.name === 'project.json' ||
+          f.name === 'templates.json' ||
+          f.name === 'band.json' ||
+          f.name.startsWith('audio/')
+        );
       },
     });
   } catch (e) {
@@ -215,7 +243,12 @@ export function unpackCompas(bytes: Uint8Array, limits: ImportLimits = DEFAULT_L
     const name = project.music?.audio?.name ?? audioKey.slice(6);
     audio = { name, type: project.music?.audio?.type || 'audio/mpeg', bytes: files[audioKey] };
   }
-  return { project, audio, templates: parseTemplates(files['templates.json']) };
+  return {
+    project,
+    audio,
+    templates: parseTemplates(files['templates.json']),
+    bands: parseBands(files['band.json']),
+  };
 }
 
 const pts = (v: unknown, budget: { n: number }) => {
@@ -275,6 +308,20 @@ function parseTemplates(bytes?: Uint8Array): StoredTemplate[] | undefined {
     return list.length ? list : undefined;
   } catch {
     return undefined; // templates are optional: a bad file never blocks the project
+  }
+}
+
+function parseBands(bytes?: Uint8Array): Band[] | undefined {
+  if (!bytes || !bytes.length) return undefined;
+  try {
+    const doc = JSON.parse(strFromU8(bytes));
+    const list = sanitizeBands(isObj(doc) ? doc.bands : doc).map((b) => ({
+      ...b,
+      pieces: b.pieces?.map((p) => portablePiece(p, true)),
+    })) as Band[];
+    return list.length ? list : undefined;
+  } catch {
+    return undefined; // band info is optional: a bad file never blocks the project
   }
 }
 

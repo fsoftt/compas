@@ -6,6 +6,7 @@
   import { bpmFromTaps, MAX_BPM, MIN_BPM } from '../lib/tempo';
   import { t } from '../lib/settings.svelte';
   import Waveform from './Waveform.svelte';
+  import BandPieces from './BandPieces.svelte';
 
   let {
     store,
@@ -144,6 +145,7 @@
         {/if}
         {#if ctl.large}<p class="warn" data-testid="music-large">{t('music.large')}</p>{/if}
         <p class="muted small">{t('music.private')}</p>
+        <BandPieces {store} {ctl} />
       </section>
 
       {#if audio}

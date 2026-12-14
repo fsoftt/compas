@@ -16,7 +16,9 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
     );
     const transfer: Transferable[] = [];
     if ('bytes' in result) transfer.push(result.bytes.buffer as ArrayBuffer);
-    else if (result.unpacked.audio) transfer.push(result.unpacked.audio.bytes.buffer as ArrayBuffer);
+    else if ('band' in result) {
+      for (const a of Object.values(result.band.audio)) transfer.push(a.bytes.buffer as ArrayBuffer);
+    } else if (result.unpacked.audio) transfer.push(result.unpacked.audio.bytes.buffer as ArrayBuffer);
     (self as unknown as Worker).postMessage({ id, type: 'done', result } satisfies WorkerOut, transfer);
   } catch (err) {
     const code = err instanceof ImportError ? err.code : err instanceof Error ? err.message : 'error';

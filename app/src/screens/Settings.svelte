@@ -37,6 +37,12 @@
   </div>
 
   <div class="group card">
+    <h2>{t('band.title')}</h2>
+    <p class="hint">{t('band.settingsHint')}</p>
+    <a class="btn" href="#/bands" data-testid="settings-bands">{t('band.open')}</a>
+  </div>
+
+  <div class="group card">
     <h2>{t('settings.theme')}</h2>
     <div class="seg">
       <button

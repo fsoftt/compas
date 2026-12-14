@@ -289,7 +289,7 @@ export async function buildSheetsPdf(
       ctx.text(page, p.name, M, y - 12, 11, { color: '#4a4a5a', maxW: W - 2 * M });
       if (first) {
         ctx.text(page, pf.label, M, y - 40, 28, { bold: true });
-        const sub = performerSubtitle(p, pf, ctx.t);
+        const sub = [pf.name, performerSubtitle(p, pf, ctx.t)].filter(Boolean).join(' · ');
         const lw = ctx.bold.widthOfTextAtSize(ctx.safe(pf.label, ctx.bold), 28);
         ctx.text(page, sub, M + lw + 14, y - 38, 12, { color: '#4a4a5a', maxW: W - 2 * M - lw - 14 });
         y -= 56;

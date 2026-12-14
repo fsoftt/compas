@@ -1,5 +1,7 @@
 import { buildOverviewPdf, buildSheetsPdf, type PdfOptions } from './exportPdf';
 import type { StoredTemplate } from './storage';
+import type { Band } from './bands';
+import { packBands, unpackBands, type BandUnpacked } from './bandFile';
 import { packCompas, unpackCompas, type AudioPayload, type Unpacked } from './compasFile';
 import type { Project } from './model';
 import type { SheetScope } from './sheets';
@@ -8,10 +10,12 @@ import type { SheetScope } from './sheets';
 export type JobRequest =
   | { kind: 'sheets'; project: Project; scope: SheetScope; opts: PdfOptions }
   | { kind: 'overview'; project: Project; opts: PdfOptions }
-  | { kind: 'pack'; project: Project; audio?: AudioPayload; templates?: StoredTemplate[] }
-  | { kind: 'unpack'; bytes: Uint8Array };
+  | { kind: 'pack'; project: Project; audio?: AudioPayload; templates?: StoredTemplate[]; bands?: Band[] }
+  | { kind: 'unpack'; bytes: Uint8Array }
+  | { kind: 'packBand'; bands: Band[]; audio?: Record<string, AudioPayload> }
+  | { kind: 'unpackBand'; bytes: Uint8Array };
 
-export type JobResult = { bytes: Uint8Array } | { unpacked: Unpacked };
+export type JobResult = { bytes: Uint8Array } | { unpacked: Unpacked } | { band: BandUnpacked };
 
 /** Pure job runner: used by the worker and directly by tests. */
 export async function runJob(
@@ -25,7 +29,11 @@ export async function runJob(
     case 'overview':
       return { bytes: await buildOverviewPdf(req.project, req.opts, onProgress, cancel) };
     case 'pack':
-      return { bytes: packCompas(req.project, req.audio, req.templates) };
+      return { bytes: packCompas(req.project, req.audio, req.templates, req.bands) };
+    case 'packBand':
+      return { bytes: packBands(req.bands, req.audio) };
+    case 'unpackBand':
+      return { band: unpackBands(req.bytes) };
     case 'unpack':
       return { unpacked: unpackCompas(req.bytes) };
   }

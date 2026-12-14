@@ -17,6 +17,7 @@
   import { focusTrap } from '../lib/focusTrap';
   import type { SharedShow } from '../lib/shareCodec';
   import { showKey } from '../lib/shareLink';
+  import { performerTitle } from '../lib/sheets';
   import { drawVenue } from '../lib/venueRenderer';
   import { drawScene } from '../lib/sceneRenderer';
   import {
@@ -390,7 +391,7 @@
       ></canvas>
       {#if mine}
         <div class="who-chip card" data-testid="viewer-me">
-          <span class="dot" style:background={mine.color}></span>{mine.label}
+          <span class="dot" style:background={mine.color}></span>{performerTitle(mine)}
         </div>
       {/if}
       {#if view3d && store && show}
@@ -503,7 +504,7 @@
       <h2>{t('viewer.who')}</h2>
       <p class="muted">{t('viewer.whoText')}</p>
       <select bind:value={pick} aria-label={t('viewer.who')} data-testid="viewer-who-select">
-        {#each show.project.performers as p (p.id)}<option value={p.id}>{p.label}</option>{/each}
+        {#each show.project.performers as p (p.id)}<option value={p.id}>{performerTitle(p)}</option>{/each}
       </select>
       <div class="actions">
         <button

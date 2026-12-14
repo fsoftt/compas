@@ -3,7 +3,7 @@
   import type { Project } from '../lib/model';
   import { go } from '../lib/router.svelte';
   import { t } from '../lib/settings.svelte';
-  import { buildPerformerSheet, performerSubtitle, rowText } from '../lib/sheets';
+  import { buildPerformerSheet, performerSubtitle, performerTitle, rowText } from '../lib/sheets';
   import { drawWindow } from '../lib/venueDraw';
   import VenueSvg, { type SvgDot } from '../editor/VenueSvg.svelte';
 
@@ -81,7 +81,7 @@
         <label class="field">
           <span>{t('export.performer')}</span>
           <select bind:value={pid} data-testid="sheet-performer">
-            {#each project.performers as p (p.id)}<option value={p.id}>{p.label}</option>{/each}
+            {#each project.performers as p (p.id)}<option value={p.id}>{performerTitle(p)}</option>{/each}
           </select>
         </label>
         <label class="check">
@@ -102,7 +102,7 @@
         <div class="who" data-testid="sheet-who">
           <span class="swatch" style:background={me.color}></span>
           <div>
-            <h2 data-testid="sheet-label">{me.label}</h2>
+            <h2 data-testid="sheet-label">{performerTitle(me)}</h2>
             <p class="muted">{project.name} · {performerSubtitle(project, me, t)}</p>
           </div>
         </div>

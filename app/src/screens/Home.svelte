@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { listProjects, saveProject, renameProject } from '../lib/storage';
+  import { listProjects, saveProject, renameProject, bandStore } from '../lib/storage';
+  import { bandTotal, projectFromBand, type Band } from '../lib/bands';
+  import { makeNameOf } from '../lib/bandUi';
   import { deleteProjectAndAudio } from '../lib/audioStore';
   import {
     createProject,
@@ -24,6 +26,10 @@
   let width = $state(16);
   let length = $state(400);
   let depth = $state(32);
+  let bandList = $state<Band[]>([]);
+  let bandId = $state('');
+  let pieceId = $state('');
+  const pickedBand = $derived(bandList.find((b) => b.id === bandId));
   let menuFor = $state<string | null>(null);
   let renaming = $state<Project | null>(null);
   let renameValue = $state('');
@@ -62,6 +68,9 @@
     length = 400;
     creating = true;
     depth = 32;
+    bandId = '';
+    pieceId = '';
+    void bandStore.list().then((l) => (bandList = l));
   }
 
   function pickType(tp: VenueType) {
@@ -110,7 +119,17 @@
       v.width = width;
       v.depth = depth;
     }
-    const p = createProject(name.trim() || t(`venue.${vtype}`), v);
+    const pname = name.trim() || t(`venue.${vtype}`);
+    const band = bandList.find((b) => b.id === bandId);
+    const p = band
+      ? projectFromBand(
+          $state.snapshot(band) as Band,
+          pname,
+          v,
+          makeNameOf(t),
+          band.pieces?.find((x) => x.id === pieceId),
+        )
+      : createProject(pname, v);
     try {
       await saveProject(p);
     } finally {
@@ -352,6 +371,30 @@
           {/each}
         </div>
       </div>
+      {#if bandList.length}
+        <div class="row">
+          <label class="field">
+            <span>{t('create.band')}</span>
+            <select bind:value={bandId} onchange={() => (pieceId = '')} data-testid="create-band">
+              <option value="">{t('create.bandNone')}</option>
+              {#each bandList as b (b.id)}
+                <option value={b.id}>{b.name} ({bandTotal(b)})</option>
+              {/each}
+            </select>
+          </label>
+          {#if pickedBand?.pieces?.length}
+            <label class="field">
+              <span>{t('create.piece')}</span>
+              <select bind:value={pieceId} data-testid="create-piece">
+                <option value="">{t('create.pieceNone')}</option>
+                {#each pickedBand.pieces as p (p.id)}
+                  <option value={p.id}>{p.title}</option>
+                {/each}
+              </select>
+            </label>
+          {/if}
+        </div>
+      {/if}
       {#if vtype === 'street' || vtype === 'stage'}
         <div class="row">
           <label class="field">
@@ -561,9 +604,17 @@
   .vcard {
     min-width: 0;
   }
-  .dialog :global(input) {
+  .dialog :global(input),
+  .dialog :global(select) {
     width: 100%;
     box-sizing: border-box;
+  }
+  .dialog :global(select) {
+    min-height: 48px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    padding: 0 12px;
   }
   @media (min-width: 600px) {
     .backdrop {
