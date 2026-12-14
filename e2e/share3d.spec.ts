@@ -291,8 +291,10 @@ test.describe('3D view', () => {
     await page.getByTestId('sheet-close').click();
     await page.getByTestId('open-3d').click();
     await expect(page.getByTestId('view3d-canvas')).toBeVisible();
+    const f0 = await page.evaluate(() => (window as unknown as W).__view3d!.frames());
     await page.getByTestId('play').click();
     await page.waitForTimeout(3000);
+    const f1 = await page.evaluate(() => (window as unknown as W).__view3d!.frames());
     const fps = await page.evaluate(() => (window as unknown as W).__view3d!.fps());
     const st = await page.evaluate(() => (window as unknown as W).__view3d!.stats());
     console.log(
@@ -304,7 +306,7 @@ test.describe('3D view', () => {
     // few draw calls however many performers: the figures are instanced
     expect(st.calls).toBeLessThan(25);
     // software GL on a CI box can be very slow: this only proves it keeps drawing
-    expect(fps).toBeGreaterThan(1);
+    expect(f1 - f0).toBeGreaterThanOrEqual(2);
     await page.getByTestId('play').click();
   });
 
