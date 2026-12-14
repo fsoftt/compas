@@ -30,7 +30,7 @@ function show(nPerf: number, nSets: number, venue = defaultVenue('field')): Proj
     color: i % 2 ? '#2f7fc1' : '#d1495b',
   }));
   let seed = 7;
-  const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   p.sets = Array.from({ length: nSets }, (_, s) => {
     const set = newSet(`Set ${s + 1}`, 16, {});
     p.performers.forEach((pf, i) => {
@@ -80,7 +80,12 @@ describe('share codec', () => {
     const cp = q.sets[3].positions[q.performers[5].id];
     expect(cp.path).toBe('curve');
     expect(cp.ctrl!.x).toBeCloseTo(35.1, 1);
-    expect(q.music!.segments[1]).toMatchObject({ startMeasure: 9, bpm: 120, beatsPerMeasure: 3, beatUnit: 8 });
+    expect(q.music!.segments[1]).toMatchObject({
+      startMeasure: 9,
+      bpm: 120,
+      beatsPerMeasure: 3,
+      beatUnit: 8,
+    });
     expect(q.music!.offset).toBe(1.25);
     expect(got.audioHint).toEqual({ name: 'marcha.mp3', duration: 183.4 });
     expect(q.music!.audioId).toBeUndefined();
@@ -179,9 +184,9 @@ describe('hostile payloads', () => {
   });
   it('refuses counts that do not match the body', () => {
     expect(() => decodeShare(packed(hdr(), [0]))).toThrow(ShareError);
-    expect(() => decodeShare(packed(hdr({ f: Array(900).fill(['x', -1]), s: Array(300).fill([1, 0]) }), [0]))).toThrow(
-      ShareError,
-    );
+    expect(() =>
+      decodeShare(packed(hdr({ f: Array(900).fill(['x', -1]), s: Array(300).fill([1, 0]) }), [0])),
+    ).toThrow(ShareError);
   });
   it('refuses huge coordinates and huge varints', () => {
     // 2^35 as varint
@@ -196,7 +201,8 @@ describe('hostile payloads', () => {
     expect(() => decodeShare(packed(hdr({ v: [9] }), [0, 0]))).toThrow(ShareError);
   });
   it('ignores __proto__ / constructor keys and cannot pollute', () => {
-    const evil = '{"sv":4,"v":[0],"s":[[0,0]],"g":[],"f":[["A",-1]],"__proto__":{"polluted":1},"constructor":{"prototype":{"p2":1}}}';
+    const evil =
+      '{"sv":4,"v":[0],"s":[[0,0]],"g":[],"f":[["A",-1]],"__proto__":{"polluted":1},"constructor":{"prototype":{"p2":1}}}';
     const got = decodeShare(packed(evil, [0, 0]));
     expect(got.project.performers.length).toBe(1);
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
@@ -209,7 +215,10 @@ describe('hostile payloads', () => {
           n: '<img src=x onerror=alert(1)>',
           g: [['<b>x</b>', 'TOOLONGPREFIX', 'url(javascript:alert(1))']],
           f: [['A'.repeat(500), 0, 'red; background:url(x)', 'i'.repeat(300)]],
-          s: [[0, 0], [99999, -5, 'n'.repeat(1000)]],
+          s: [
+            [0, 0],
+            [99999, -5, 'n'.repeat(1000)],
+          ],
           m: { g: [[1, 1e9, -3]], o: 1e12, u: 7 },
         }),
         [0, 0, 0, 0],

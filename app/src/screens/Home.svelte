@@ -29,6 +29,7 @@
   let renameValue = $state('');
   let deleting = $state<Project | null>(null);
   let exporting = $state<Project | null>(null);
+  let sharing = $state<Project | null>(null);
   let importInput = $state<HTMLInputElement>();
   let opener: HTMLElement | null = null;
   const getOpener = () => opener;
@@ -236,6 +237,15 @@
               </button>
               <button
                 onclick={() => {
+                  sharing = p;
+                  menuFor = null;
+                }}
+                data-testid="share"
+              >
+                {t('share.open')}
+              </button>
+              <button
+                onclick={() => {
                   deleting = p;
                   menuFor = null;
                 }}
@@ -265,6 +275,12 @@
 {#if exporting}
   {#await import('./ExportDialog.svelte') then { default: ExportDialog }}
     <ExportDialog project={exporting} onclose={() => (exporting = null)} />
+  {/await}
+{/if}
+
+{#if sharing}
+  {#await import('./ShareDialog.svelte') then { default: ShareDialog }}
+    <ShareDialog project={sharing} onclose={() => (sharing = null)} />
   {/await}
 {/if}
 

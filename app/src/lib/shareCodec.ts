@@ -10,10 +10,6 @@ import { SCHEMA_VERSION, venueSize, type Project, type Venue } from './model';
 export const SHARE_FORMAT = 1;
 /** Positions are stored in multiples of 1/8 step. */
 export const QUANT = 8;
-/** URL length above which some apps (WhatsApp, SMS) may cut a link. */
-export const SAFE_URL_LENGTH = 8000;
-/** URL length up to which a QR code is still easy to scan from a screen. */
-export const QR_MAX_URL_LENGTH = 1800;
 
 // hard limits for what a link may ask us to allocate
 export const MAX_DATA_CHARS = 400_000;
@@ -48,8 +44,7 @@ export interface SharedShow {
 // ---- base64url ---------------------------------------------------------------------------------
 export function toBase64Url(bytes: Uint8Array): string {
   let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000)
-    s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 export function fromBase64Url(s: string): Uint8Array {
@@ -101,7 +96,8 @@ class Reader {
   }
 }
 
-const q = (v: number) => Math.max(-MAX_COORD_Q, Math.min(MAX_COORD_Q, Math.round((Number.isFinite(v) ? v : 0) * QUANT)));
+const q = (v: number) =>
+  Math.max(-MAX_COORD_Q, Math.min(MAX_COORD_Q, Math.round((Number.isFinite(v) ? v : 0) * QUANT)));
 
 // ---- header ------------------------------------------------------------------------------------
 type VenueCode = [0] | [1, number, number] | [2, number, number];
@@ -145,7 +141,8 @@ function venueFrom(c: unknown): Venue {
 export function encodeShare(p: Project, opts: ShareOptions = {}): string {
   const names = opts.names !== false;
   const secIdx = new Map(p.sections.map((s, i) => [s.id, i]));
-  const secColor = (pf: Project['performers'][number]) => p.sections[secIdx.get(pf.section ?? '') ?? -1]?.color;
+  const secColor = (pf: Project['performers'][number]) =>
+    p.sections[secIdx.get(pf.section ?? '') ?? -1]?.color;
   const h: Header = {
     sv: SCHEMA_VERSION,
     v: venueCode(p.venue),
@@ -301,7 +298,11 @@ export function decodeShare(data: string): SharedShow {
   });
   if (Array.isArray(h.k))
     for (const kk of h.k.slice(0, MAX_CELLS)) {
-      if (!Array.isArray(kk) || kk.length < 4 || !kk.every((n) => typeof n === 'number' && Number.isFinite(n)))
+      if (
+        !Array.isArray(kk) ||
+        kk.length < 4 ||
+        !kk.every((n) => typeof n === 'number' && Number.isFinite(n))
+      )
         continue;
       const pos = sets[kk[0]]?.positions[performers[kk[1]]?.id];
       if (pos && kk[0] > 0 && Math.abs(kk[2]) <= MAX_COORD_Q && Math.abs(kk[3]) <= MAX_COORD_Q) {
@@ -349,42 +350,12 @@ export function decodeShare(data: string): SharedShow {
   return { project, audioHint, anonymous };
 }
 
-// ---- URLs --------------------------------------------------------------------------------------
-/** Link to the viewer. `performer` (an id of the decoded project, `p<index>`) opens straight on that performer. */
-export function shareUrl(data: string, base: string, performer?: string): string {
-  return `${base.replace(/#.*$/, '')}#/v/${data}${performer ? `?p=${encodeURIComponent(performer)}` : ''}`;
-}
-
-/** Id the decoded project gives performer number `index` (the `?p=` value). */
-export const performerLinkId = (index: number) => `p${index}`;
-
-export interface ShareHash {
-  data: string;
-  performer?: string;
-}
-/** Parse `#/v/<data>[?p=<id>]`. Returns undefined when it is not a share link. */
-export function parseShareHash(hash: string): ShareHash | undefined {
-  const m = /^#?\/v\/([^?#]*)(?:\?(.*))?$/.exec(hash);
-  if (!m) return undefined;
-  let performer: string | undefined;
-  if (m[2]) {
-    try {
-      const p = new URLSearchParams(m[2]).get('p');
-      if (p && /^p\d{1,5}$/.test(p)) performer = p;
-    } catch {
-      /* ignore a malformed query */
-    }
-  }
-  return { data: m[1], performer };
-}
-
-/** Stable key of a show (for "remember who I am"): hash of the data part. */
-export function showKey(data: string): string {
-  let h1 = 0x811c9dc5;
-  let h2 = 5381;
-  for (let i = 0; i < data.length; i++) {
-    h1 = Math.imul(h1 ^ data.charCodeAt(i), 16777619);
-    h2 = (Math.imul(h2, 33) + data.charCodeAt(i)) | 0;
-  }
-  return `${(h1 >>> 0).toString(36)}${(h2 >>> 0).toString(36)}${data.length.toString(36)}`;
-}
+export {
+  parseShareHash,
+  performerLinkId,
+  QR_MAX_URL_LENGTH,
+  SAFE_URL_LENGTH,
+  shareUrl,
+  showKey,
+  type ShareHash,
+} from './shareLink';

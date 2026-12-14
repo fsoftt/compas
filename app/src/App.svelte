@@ -46,13 +46,19 @@
           <Sheet id={router.route.id} performer={router.route.performer} />
         {/await}
       {/key}
+    {:else if router.route.name === 'view'}
+      {#key router.route.data}
+        {#await import('./screens/Viewer.svelte') then { default: Viewer }}
+          <Viewer data={router.route.data} performer={router.route.performer} />
+        {/await}
+      {/key}
     {:else if router.route.name === 'settings'}
       <Settings />
     {:else}
       <Home />
     {/if}
   </main>
-  {#if router.route.name !== 'editor' && router.route.name !== 'sheet'}
+  {#if router.route.name !== 'editor' && router.route.name !== 'sheet' && router.route.name !== 'view'}
     <nav aria-label="Main">
       <button class:active={router.route.name !== 'settings'} onclick={() => go('#/')} data-testid="nav-home">
         <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">

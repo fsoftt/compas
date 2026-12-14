@@ -7,7 +7,13 @@
   import { drawWindow } from '../lib/venueDraw';
   import VenueSvg, { type SvgDot } from '../editor/VenueSvg.svelte';
 
-  let { id, performer }: { id: string; performer?: string } = $props();
+  // `shared`: a project that is not stored (the link viewer); `onback` replaces the trip back to the editor.
+  let {
+    id,
+    performer,
+    shared,
+    onback,
+  }: { id: string; performer?: string; shared?: Project; onback?: () => void } = $props();
 
   let project = $state<Project>();
   let missing = $state(false);
@@ -17,7 +23,7 @@
   let exporting = $state(false);
 
   // svelte-ignore state_referenced_locally
-  void loadProject(id).then((p) => {
+  void (shared ? Promise.resolve(shared) : loadProject(id)).then((p) => {
     if (!p) missing = true;
     else {
       project = p;
@@ -57,7 +63,7 @@
     <button
       class="btn icon"
       aria-label={t('project.back')}
-      onclick={() => go(`#/p/${id}`)}
+      onclick={() => (onback ? onback() : go(`#/p/${id}`))}
       data-testid="sheet-back"
     >
       ←

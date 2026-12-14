@@ -1,10 +1,15 @@
+import { parseShareHash } from './shareLink';
+
 export type Route =
   | { name: 'home' }
   | { name: 'settings' }
   | { name: 'editor'; id: string }
+  | { name: 'view'; data: string; performer?: string }
   | { name: 'sheet'; id: string; performer?: string };
 
 export function parse(hash: string): Route {
+  const share = parseShareHash(hash);
+  if (share) return { name: 'view', ...share };
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts[0] === 'settings') return { name: 'settings' };
   if (parts[0] === 'p' && parts[1] && parts[2] === 'sheet')

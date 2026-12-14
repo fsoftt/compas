@@ -8,7 +8,14 @@
     onfit,
     onsheet,
     onexport,
-  }: { store: EditorStore; onfit: () => void; onsheet: () => void; onexport: () => void } = $props();
+    onshare,
+  }: {
+    store: EditorStore;
+    onfit: () => void;
+    onsheet: () => void;
+    onexport: () => void;
+    onshare: () => void;
+  } = $props();
   const st = $derived(store.project.settings);
   const snaps: SnapMode[] = ['off', 'step', 'half'];
 </script>
@@ -68,4 +75,5 @@
     <button onclick={onsheet} data-testid="open-my-sheet">{t('view.mySheet')}</button>
     <button onclick={onexport} data-testid="open-export">{t('view.export')}</button>
   </div>
+  <button class="btn" onclick={onshare} data-testid="open-share">{t('share.open')}</button>
 </div>
