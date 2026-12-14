@@ -18,7 +18,8 @@ type V3 = {
     look: { x: number; y: number; z: number };
     orbit: { radius: number; theta: number; phi: number; target: { x: number; y: number; z: number } };
   };
-  stats(): { geometries: number; textures: number; calls: number };
+  stats(): { geometries: number; textures: number; calls: number; triangles: number };
+  lod(): { hi: number; lo: number };
   fps(): number;
   frames(): number;
   reduced: boolean;
@@ -279,7 +280,9 @@ test.describe('3D view', () => {
 
   test('200 performers: frame rate', async ({ page }) => {
     await openProject(page, 'field', 'Banda grande');
-    for (let i = 0; i < 4; i++) await addPerformers(page, 50, 'trumpet', i === 3);
+    // every instrument, so every figure type is on screen
+    const kinds = ['trumpet','trombone','baritone','tuba','sax','clarinet','flute','lyra','snare','bass','cymbals','tenors','guard','baton','drummajor'];
+    for (let i = 0; i < kinds.length; i++) await addPerformers(page, i === 0 ? 18 : 13, kinds[i], i === kinds.length - 1);
     await page.getByTestId('set-add').click();
     const s = await state(page);
     const ids = s.performers.map((p) => p.id);
@@ -298,14 +301,15 @@ test.describe('3D view', () => {
     const f1 = await page.evaluate(() => (window as unknown as W).__view3d!.frames());
     const fps = await page.evaluate(() => (window as unknown as W).__view3d!.fps());
     const st = await page.evaluate(() => (window as unknown as W).__view3d!.stats());
+    const lod = await page.evaluate(() => (window as unknown as W).__view3d!.lod());
     console.log(
-      `[3d] ${test.info().project.name} 200 performers: ${fps.toFixed(1)} fps, ${st.calls} draw calls`,
+      `[3d] ${test.info().project.name} 200 performers: ${fps.toFixed(1)} fps, ${st.calls} draw calls, ${st.triangles} triangles, full/simple figures ${lod.hi}/${lod.lo}`,
     );
     test
       .info()
       .annotations.push({ type: 'fps', description: `200 performers: ${fps.toFixed(1)} fps (software GL)` });
-    // few draw calls however many performers: the figures are instanced
-    expect(st.calls).toBeLessThan(25);
+    // few draw calls however many performers: the figures are instanced per instrument and level of detail
+    expect(st.calls).toBeLessThan(60);
     // software GL on a CI box can be very slow: this only proves it keeps drawing
     expect(f1 - f0).toBeGreaterThanOrEqual(2);
     await page.getByTestId('play').click();

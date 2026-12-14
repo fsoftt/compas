@@ -37,6 +37,7 @@
   let who = $state(highlight ?? project.performers[0]?.id ?? '');
   let scene: Scene3D | undefined;
   let ready = $state(false);
+  let labels = $state(false);
 
   // a mouse (fine pointer) gets the mouse wording, touch screens the finger wording
   const finePointer = matchMedia('(pointer: fine)').matches;
@@ -71,6 +72,7 @@
         project,
         reducedMotion: reduced(),
         lowPower: matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency ?? 8) <= 4,
+        env: (window as unknown as { __view3dEnv?: boolean }).__view3dEnv,
       });
     } catch {
       status = 'nowebgl';
@@ -187,6 +189,7 @@
       mode: () => mode,
       camera: () => sc.cameraInfo(),
       stats: () => sc.stats(),
+      lod: () => sc.lodCounts(),
       fps: () => fps,
       frames: () => sc.frames,
       pixelRatio: () => sc.pixelRatio,
@@ -272,6 +275,19 @@
           {t(`view3d.${m}`)}
         </button>
       {/each}
+      <button
+        class="chip"
+        class:sel={labels}
+        aria-pressed={labels}
+        disabled={status !== 'ready' || project.performers.length === 0}
+        onclick={() => {
+          labels = !labels;
+          scene?.setLabels(labels);
+        }}
+        data-testid="view3d-labels"
+      >
+        {t('view3d.labels')}
+      </button>
     </div>
     <button class="chip close" aria-label={t('view3d.close')} onclick={onclose} data-testid="view3d-close">
       ×

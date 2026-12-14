@@ -51,6 +51,7 @@ import {
 } from './cameraRig';
 import { venueCanvas } from './venueTexture';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { Labels3D } from './labels3d';
 import { buildFigure } from './figureGeometry';
 import { figureMaterial, type FigureMaterial } from './figureMaterial';
 import { bodyBob, normalizeInstrument, INSTRUMENT_IDS, stepPhase, strideAmp, type InstrumentId } from './figurePose';
@@ -65,6 +66,8 @@ export interface Scene3DOptions {
   reducedMotion: boolean;
   /** Phones and other weak GPUs: no antialiasing, lower pixel ratio. */
   lowPower: boolean;
+  /** Force the reflective environment on or off (default: on unless weak or software GL). */
+  env?: boolean;
 }
 
 export interface Stats {
@@ -76,10 +79,22 @@ export interface Stats {
 
 interface FigureGroup {
   kind: InstrumentId;
-  lod: 0 | 1;
+  lod: 0 | 1 | 2;
   mesh: InstancedMesh;
   cap: number;
   n: number;
+}
+
+/** Software rasterisers (SwiftShader, llvmpipe...) are far too slow for reflections. */
+function isSoftwareGl(r: WebGLRenderer): boolean {
+  try {
+    const gl = r.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+    return /swiftshader|llvmpipe|software|basic render/i.test(name);
+  } catch {
+    return false;
+  }
 }
 
 const mulberry = (seed: number) => () => {
@@ -103,6 +118,10 @@ export class Scene3D {
   private forceLo = false;
   private hasFlags = false;
   private soloId: string | undefined;
+  private hasEnv = false;
+  private labels?: Labels3D;
+  private showLabels = false;
+  private names: string[] = [];
   private ring: Mesh;
   private beam: Mesh;
   private glow: Mesh;
@@ -165,21 +184,25 @@ export class Scene3D {
 
     this.buildVenue(project);
 
-    // one material for all figures, with a cheap studio environment so the brass shines
+    // one material for all figures, with a cheap studio environment so the brass shines (not on weak GPUs
+    // or software renderers, where reflections cost more than the whole rest of the frame)
     let env: Texture | null = null;
-    try {
-      const pm = new PMREMGenerator(this.renderer);
-      const room = new RoomEnvironment();
-      const rt = pm.fromScene(room, 0.04);
-      env = rt.texture;
-      this.own(rt);
-      this.own(room as unknown as { dispose(): void });
-      pm.dispose();
-    } catch {
-      env = null;
+    if (opts.env ?? (!lowPower && !isSoftwareGl(this.renderer))) {
+      try {
+        const pm = new PMREMGenerator(this.renderer);
+        const room = new RoomEnvironment();
+        const rt = pm.fromScene(room, 0.04);
+        env = rt.texture;
+        this.own(rt);
+        this.own(room as unknown as { dispose(): void });
+        pm.dispose();
+      } catch {
+        env = null;
+      }
     }
+    this.hasEnv = !!env;
     this.figMat = this.own(figureMaterial(env));
-    this.lodDist = lowPower ? 22 : 40;
+    this.lodDist = 20;
     this.forceLo = lowPower && project.performers.length > 150;
     const ringGeo = this.own(new RingGeometry(0.5, 0.72, 28));
     ringGeo.rotateX(-Math.PI / 2);
@@ -320,6 +343,7 @@ export class Scene3D {
     this.px = new Float32Array(n);
     this.pz = new Float32Array(n);
     this.rgb = new Float32Array(n * 3);
+    this.names = list.map((p) => p.label);
     this.kinds = list.map((p) => normalizeInstrument(p.instrument ?? p.section));
     this.hasFlags = this.kinds.includes('guard');
     const c = new Color();
@@ -336,7 +360,7 @@ export class Scene3D {
     for (const kind of INSTRUMENT_IDS) {
       const cap = this.kinds.filter((k) => k === kind).length;
       if (!cap) continue;
-      for (const lod of [0, 1] as const) {
+      for (const lod of [0, 1, 2] as const) {
         const geo = this.template(kind, lod).clone();
         geo.setAttribute('iCol', new InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(DynamicDrawUsage));
         geo.setAttribute('iAnim', new InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(DynamicDrawUsage));
@@ -348,10 +372,29 @@ export class Scene3D {
         this.groups.push({ kind, lod, mesh, cap, n: 0 });
       }
     }
+    this.rebuildLabels();
     this.forced = true;
   }
 
-  private template(kind: InstrumentId, lod: 0 | 1) {
+  /** Names above the heads (off by default). */
+  setLabels(on: boolean) {
+    this.showLabels = on;
+    this.rebuildLabels();
+    this.forced = true;
+  }
+
+  private rebuildLabels() {
+    if (this.labels) {
+      this.scene.remove(this.labels.mesh);
+      this.labels.dispose();
+      this.labels = undefined;
+    }
+    if (!this.showLabels || !this.names.length) return;
+    this.labels = new Labels3D(this.names);
+    this.scene.add(this.labels.mesh);
+  }
+
+  private template(kind: InstrumentId, lod: 0 | 1 | 2) {
     const k = `${kind}:${lod}`;
     let g = this.templates.get(k);
     if (!g) {
@@ -468,10 +511,27 @@ export class Scene3D {
     this.camera.aspect = this.w / this.h;
     this.camera.updateProjectionMatrix();
     this.framing = { ...this.framing, aspect: this.camera.aspect };
+    this.updateLod();
     this.forced = true;
   }
+  /** Farther than this a figure is under ~80 px tall (110 on weak GPUs): drawn with the simplified model, and under half of that with the tiniest one. */
+  private updateLod() {
+    const px = this.opts.lowPower ? 110 : 80;
+    const perM = this.h / (2 * Math.tan((this.framing.fov * Math.PI) / 360));
+    this.lodDist = Math.min(80, Math.max(8, (2 * perM) / px));
+  }
+
   /** Lower the render resolution a notch (slow GPUs). Returns false when already at the floor. */
   lowerQuality(): boolean {
+    if (this.hasEnv) {
+      // reflections first: the biggest shader cost
+      this.hasEnv = false;
+      this.figMat.envMap = null;
+      this.figMat.userData.uMetal.value = 0.55;
+      this.figMat.needsUpdate = true;
+      this.forced = true;
+      return true;
+    }
     if (this.dpr <= 1) {
       const was = this.forceLo;
       this.forceLo = true;
@@ -559,7 +619,8 @@ export class Scene3D {
       this.pz[i] = z;
       const dx = x - cam.x;
       const dz = z - cam.z;
-      const lod = this.forceLo || dx * dx + dz * dz + cam.y * cam.y > lod2 ? 1 : 0;
+      const d2 = dx * dx + dz * dz + cam.y * cam.y;
+      const lod = d2 > lod2 * 4 ? 2 : this.forceLo || d2 > lod2 ? 1 : 0;
       const g = slot.get(`${this.kinds[i]}:${lod}`)!;
       const k = g.n++;
       const s = Math.sin(this.yaw[i]);
@@ -575,6 +636,14 @@ export class Scene3D {
       an[k * 4 + 2] = strideAmp(speed);
       an[k * 4 + 3] = motion;
     }
+    if (this.labels) {
+      for (let i = 0; i < n; i++) {
+        const id = this.ids[i];
+        const show = !!pos[id] && i !== hideIdx && (!this.soloId || id === this.soloId);
+        this.labels.place(i, this.px[i], this.kinds[i] === 'tuba' ? 2.75 : this.kinds[i] === 'drummajor' ? 2.55 : 2.4, this.pz[i], show);
+      }
+      this.labels.commit();
+    }
     for (const g of this.groups) {
       g.mesh.count = g.n;
       g.mesh.visible = g.n > 0;
@@ -587,16 +656,18 @@ export class Scene3D {
     if (this.hasFlags && !this.reducedMotion) dirty = true;
     // highlighted performer: ring and beam under / above them
     const hi = this.highlightId ? this.ids.indexOf(this.highlightId) : -1;
-    const showMarker = hi >= 0 && !(this._mode === 'foot' && this.highlightId === this.followId);
+    const showMarker =
+      hi >= 0 && !(this._mode === 'foot' && this.highlightId === this.followId) && (!this.soloId || this.soloId === this.highlightId);
     this.ring.visible = this.beam.visible = this.glow.visible = showMarker;
     if (showMarker) {
       this.ring.position.set(this.px[hi], 0.04, this.pz[hi]);
       this.beam.position.set(this.px[hi], 3.5, this.pz[hi]);
       this.glow.position.set(this.px[hi], 0.03, this.pz[hi]);
-      const pulse = this.reducedMotion ? 1 : 1 + 0.12 * Math.sin(this.clock * 3.2);
+      const still = this.reducedMotion || !!this.soloId;
+      const pulse = still ? 1 : 1 + 0.12 * Math.sin(this.clock * 3.2);
       this.glow.scale.setScalar(pulse);
-      this.ring.scale.setScalar(this.reducedMotion ? 1 : 1 + 0.05 * Math.sin(this.clock * 3.2));
-      if (!this.reducedMotion) dirty = true;
+      this.ring.scale.setScalar(still ? 1 : 1 + 0.05 * Math.sin(this.clock * 3.2));
+      if (!still) dirty = true;
     }
     // camera
     const des = this.desired();
@@ -614,6 +685,13 @@ export class Scene3D {
     this.frames++;
   }
 
+  /** Figures drawn at full / reduced detail / as specks in the last frame. */
+  lodCounts() {
+    const n = [0, 0, 0];
+    for (const g of this.groups) n[g.lod] += g.n;
+    return { hi: n[0], lo: n[1], speck: n[2] };
+  }
+
   stats(): Stats {
     const i = this.renderer.info;
     return {
@@ -629,6 +707,8 @@ export class Scene3D {
     if (this.disposed) return;
     this.disposed = true;
     this.clearGroups();
+    if (this.labels) this.labels.dispose();
+    this.labels = undefined;
     for (const t of this.templates.values()) t.dispose();
     this.templates.clear();
     for (const o of this.owned) o.dispose();

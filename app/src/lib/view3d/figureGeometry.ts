@@ -19,7 +19,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { HANDS, HAT, solveHands, type InstrumentId, type V3 } from './figurePose';
 
 /** Which part of the body a vertex belongs to (the vertex shader swings the legs and waves the cloth). */
-export const PART = { body: 0, thighL: 1, shinL: 2, thighR: 3, shinR: 4, cloth: 5 } as const;
+export const PART = { body: 0, thighL: 1, shinL: 2, thighR: 3, shinR: 4, cloth: 5, clothBack: 6 } as const;
 /** How a vertex is coloured: its own colour, or one derived from the performer's section colour. */
 export const TINT = { none: 0, section: 1, light: 2, dark: 3 } as const;
 
@@ -48,12 +48,14 @@ const v3 = (a: V3) => new Vector3(a[0], a[1], a[2]);
 class Acc {
   private geos: BufferGeometry[] = [];
   readonly lo: boolean;
-  constructor(lod: 0 | 1) {
-    this.lo = lod === 1;
+  readonly tiny: boolean;
+  constructor(lod: 0 | 1 | 2) {
+    this.lo = lod >= 1;
+    this.tiny = lod === 2;
   }
-  /** Radial segments: `hi` at full detail, `lo` for the simplified figure. */
+  /** Radial segments: `hi` at full detail, `lo` for the simplified figure, fewer still for the speck. */
   seg(hi: number, lo = Math.max(3, Math.ceil(hi / 2))) {
-    return this.lo ? lo : hi;
+    return this.tiny ? Math.max(3, Math.ceil(lo * 0.6)) : this.lo ? lo : hi;
   }
 
   add(g: BufferGeometry, m: Mat, xf?: Matrix4) {
@@ -111,13 +113,24 @@ class Acc {
   }
 
   /** A solid of revolution along `dir` starting at `from`; profile = [radius, distance along the axis]. */
-  lathe(from: V3, dir: V3, profile: [number, number][], m: Mat, seg = this.seg(12, 6)) {
-    const g = new LatheGeometry(
-      profile.map(([r, y]) => new Vector2(r, y)),
-      seg,
-    );
+  lathe(from: V3, dir: V3, profile: [number, number][], m: Mat, seg = this.seg(12, 6), inside = false) {
     const q = new Quaternion().setFromUnitVectors(UP, v3(dir).normalize());
-    this.add(g, m, new Matrix4().compose(v3(from), q, new Vector3(1, 1, 1)));
+    const xf = new Matrix4().compose(v3(from), q, new Vector3(1, 1, 1));
+    const pts = profile.map(([r, y]) => new Vector2(r, y));
+    this.add(new LatheGeometry(pts, seg), m, xf);
+    if (inside) {
+      // the material is single sided: a bell is also seen from inside, so give it an inner face
+      const g = new LatheGeometry(pts, seg);
+      const idx = g.getIndex()!;
+      for (let i = 0; i < idx.count; i += 3) {
+        const t = idx.getX(i + 1);
+        idx.setX(i + 1, idx.getX(i + 2));
+        idx.setX(i + 2, t);
+      }
+      const nr = g.getAttribute('normal');
+      for (let i = 0; i < nr.count; i++) nr.setXYZ(i, -nr.getX(i), -nr.getY(i), -nr.getZ(i));
+      this.add(g, m, xf);
+    }
   }
 
   /** Round tube through points. */
@@ -163,12 +176,12 @@ function human(a: Acc, id: InstrumentId) {
   torso.translate(0, 1.19, 0);
   a.add(torso, jacket);
   a.ball([0, 1.465, 0], 0.2, 0.05, 0.11, jacket, a.seg(8, 5), a.seg(4, 3));
-  if (!lady || id === 'baton') a.limb([0, 0.9, 0], [0, 0.97, 0], 0.17, 0.165, { color: BLACK }, a.seg(10, 6));
+  if ((!lady || id === 'baton') && !a.tiny) a.limb([0, 0.9, 0], [0, 0.97, 0], 0.17, 0.165, { color: BLACK }, a.seg(10, 6));
   if (!a.lo) a.box([0, 0.935, 0.118], [0.05, 0.05, 0.012], { color: BRASS, metal: 0.9 });
   // pelvis
-  a.box([0, 0.9, 0], [0.3, 0.13, 0.19], legsSkin ? { tint: TINT.section } : trousers);
+  if (!a.tiny) a.box([0, 0.9, 0], [0.3, 0.13, 0.19], legsSkin ? { tint: TINT.section } : trousers);
   // cross belt and shoulder boards
-  if (id !== 'guard' && id !== 'generic') {
+  if (id !== 'guard' && id !== 'generic' && !a.tiny) {
     a.limb([0.13, 1.42, 0.098], [-0.1, 1.0, 0.118], 0.022, 0.022, { color: WHITE }, 4);
   }
   if (!a.lo) for (const s of [1, -1]) a.ball([s * 0.2, 1.46, 0], 0.07, 0.03, 0.06, { color: BRASS, metal: 0.8 });
@@ -185,9 +198,11 @@ function human(a: Acc, id: InstrumentId) {
   // hats and hair
   if (hat === 'shako') {
     a.limb([0, 1.715, 0], [0, 1.9, 0], 0.104, 0.118, { color: BLACK }, a.seg(10, 6));
-    a.limb([0, 1.8, 0], [0, 1.835, 0], 0.12, 0.12, { tint: TINT.section }, a.seg(10, 6));
-    a.limb([0, 1.9, 0], [0, 1.905, 0], 0.12, 0.12, { color: BRASS, metal: 0.8 }, a.seg(10, 6));
-    a.box([0, 1.725, 0.1], [0.17, 0.016, 0.1], { color: BLACK }); // visor
+    if (!a.tiny) {
+      a.limb([0, 1.8, 0], [0, 1.835, 0], 0.12, 0.12, { tint: TINT.section }, a.seg(10, 6));
+      a.limb([0, 1.9, 0], [0, 1.905, 0], 0.12, 0.12, { color: BRASS, metal: 0.8 }, a.seg(10, 6));
+    }
+    if (!a.tiny) a.box([0, 1.725, 0.1], [0.17, 0.016, 0.1], { color: BLACK }); // visor
     a.ball([0, 1.93, 0], 0.03, 0.03, 0.03, { color: BRASS, metal: 0.8 }, a.seg(6, 4), 3);
     a.lathe([0, 1.93, 0], [0, 1, 0], [[0.001, 0], [0.04, 0.03], [0.045, 0.12], [0.02, 0.2], [0.001, 0.22]], { tint: TINT.light }, a.seg(7, 5));
   } else if (hat === 'busby') {
@@ -234,7 +249,7 @@ function human(a: Acc, id: InstrumentId) {
     a.lm(arm.elbow, arm.wrist, 0.045, 0.036, lady && id === 'guard' ? { color: SKIN } : jacket);
     const dir = v3(arm.wrist).sub(v3(arm.elbow)).normalize();
     const cuff = v3(arm.wrist).addScaledVector(dir, -0.06);
-    a.lm([cuff.x, cuff.y, cuff.z], arm.wrist, 0.04, 0.04, { color: WHITE });
+    if (!a.tiny) a.lm([cuff.x, cuff.y, cuff.z], arm.wrist, 0.04, 0.04, { color: WHITE });
     const hp = v3(arm.wrist).addScaledVector(dir, 0.045);
     a.ball([hp.x, hp.y, hp.z], 0.048, 0.045, 0.048, { color: WHITE }, a.seg(8, 5), a.seg(6, 4));
   }
@@ -253,7 +268,7 @@ function bell(a: Acc, from: V3, dir: V3, r0: number, r1: number, length: number,
     const u = i / n;
     prof.push([r0 + (r1 - r0) * Math.pow(u, 3.2), u * length]);
   }
-  a.lathe(from, dir, prof, m, a.seg(14, 7));
+  a.lathe(from, dir, prof, m, a.seg(12, 6), true);
 }
 
 function valves(a: Acc, base: V3, n = 3, gap = 0.035, h = 0.07) {
@@ -415,18 +430,36 @@ function instrument(a: Acc, id: InstrumentId) {
       const across = new Vector3(-0.8, 0, -0.6).normalize();
       const cw = 1.0;
       const ch = 0.8;
-      const g = new PlaneGeometry(cw, ch, a.lo ? 3 : 10, a.lo ? 2 : 6);
       const base = p0.clone().addScaledVector(along, 1.72 - ch / 2);
       const n = new Vector3().crossVectors(across, along);
       const basis = new Matrix4().makeBasis(across, along, n);
-      g.applyMatrix4(basis);
-      g.translate(base.x + across.x * (cw / 2), base.y + across.y * (cw / 2), base.z + across.z * (cw / 2));
-      a.add(g, { tint: TINT.section, part: PART.cloth, u: (p) => Math.min(1, Math.max(0, p.clone().sub(base).dot(across) / cw)) });
+      const u = (p: Vector3) => Math.min(1, Math.max(0, p.clone().sub(base).dot(across) / cw));
+      // both faces are real triangles (the material is single sided, which is much cheaper to draw)
+      const sheet = (h: number, off: number, tint: number) => {
+        for (const side of [1, -1]) {
+          const g = new PlaneGeometry(cw, h, a.lo ? 3 : 10, h === ch ? (a.lo ? 2 : 6) : 1);
+          g.applyMatrix4(basis);
+          g.translate(
+            base.x + across.x * (cw / 2) + n.x * off * side,
+            base.y + across.y * (cw / 2) + n.y * off * side,
+            base.z + across.z * (cw / 2) + n.z * off * side,
+          );
+          if (side < 0) {
+            const idx = g.getIndex()!;
+            for (let i = 0; i < idx.count; i += 3) {
+              const t = idx.getX(i + 1);
+              idx.setX(i + 1, idx.getX(i + 2));
+              idx.setX(i + 2, t);
+            }
+            const nr = g.getAttribute('normal');
+            for (let i = 0; i < nr.count; i++) nr.setXYZ(i, -nr.getX(i), -nr.getY(i), -nr.getZ(i));
+          }
+          a.add(g, { tint, part: side > 0 ? PART.cloth : PART.clothBack, u });
+        }
+      };
+      sheet(ch, 0, TINT.section);
       // a light stripe so the cloth reads as a flag
-      const g2 = new PlaneGeometry(cw, ch * 0.2, a.lo ? 3 : 10, 1);
-      g2.applyMatrix4(basis);
-      g2.translate(base.x + across.x * (cw / 2) + n.x * 0.004, base.y + across.y * (cw / 2) + n.y * 0.004, base.z + across.z * (cw / 2) + n.z * 0.004);
-      a.add(g2, { tint: TINT.light, part: PART.cloth, u: (p) => Math.min(1, Math.max(0, p.clone().sub(base).dot(across) / cw)) });
+      sheet(ch * 0.2, 0.004, TINT.light);
       break;
     }
     case 'baton': {
@@ -455,8 +488,8 @@ function instrument(a: Acc, id: InstrumentId) {
   }
 }
 const BLK_REED: Mat = { color: '#2a2a2e' };
-/** One merged geometry of a person with their instrument. `lod` 1 is the simplified far version. */
-export function buildFigure(id: InstrumentId, lod: 0 | 1 = 0): BufferGeometry {
+/** One merged geometry of a person with their instrument. `lod` 1 is the simplified far version, 2 the one for figures a few pixels tall. */
+export function buildFigure(id: InstrumentId, lod: 0 | 1 | 2 = 0): BufferGeometry {
   const a = new Acc(lod);
   human(a, id);
   instrument(a, id);

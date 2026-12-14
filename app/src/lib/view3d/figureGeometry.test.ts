@@ -42,5 +42,6 @@ describe('figure geometry', () => {
     };
     expect([...parts('trumpet')].sort()).toEqual([0, 1, 2, 3, 4]);
     expect(parts('guard').has(5)).toBe(true);
+    expect(parts('guard').has(6)).toBe(true); // the back of the cloth
   });
 });
