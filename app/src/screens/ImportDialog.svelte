@@ -93,7 +93,7 @@
     padding: 12px;
   }
   .dialog {
-    width: min(480px, 100%);
+    width: min(560px, 100%);
     padding: 20px;
     display: grid;
     gap: 14px;
