@@ -741,119 +741,125 @@
     <button class="btn icon" aria-label={t('editor.fit')} onclick={fit} data-testid="fit">⤢</button>
   </header>
 
-  <div class="canvas-box" bind:this={box}>
-    <canvas bind:this={canvas} data-testid="venue-canvas"></canvas>
-
-    {#if store}
-      <div class="info" data-testid="info">
-        {#if !store.editable}
-          <div data-testid="readonly-note">
-            {store.playing ? t('anim.playingHint') : t('anim.readonly')}
-          </div>
-          {#if !store.playing}
-            <button class="btn back" onclick={() => store!.returnToSet()} data-testid="return-to-set">
-              {t('anim.return')}
-            </button>
-          {/if}
-        {:else if coord}
-          <div data-testid="coords">{coord[0]}</div>
-          <div>{coord[1]}</div>
-        {:else if store.selection.length > 1}
-          <div>{t('editor.selected', { n: store.selection.length })}</div>
-        {:else}
-          <div>
-            {store.project.performers.length === 0
-              ? t('editor.emptyHint')
-              : t('editor.performers', { n: store.project.performers.length })}
-          </div>
+  <div class="canvas-box">
+    {#if store && !store.editable}
+      <!-- in the flow, above the venue: it never covers the canvas -->
+      <div class="ro-bar" data-testid="info" role="status">
+        <span data-testid="readonly-note">
+          {store.playing ? t('anim.playingHint') : t('anim.readonly')}
+        </span>
+        {#if !store.playing}
+          <button class="btn back" onclick={() => store!.returnToSet()} data-testid="return-to-set">
+            {t('anim.return')}
+          </button>
         {/if}
       </div>
     {/if}
+    <div class="stage" bind:this={box}>
+      <canvas bind:this={canvas} data-testid="venue-canvas"></canvas>
 
-    {#if view3d && store}
-      {#await import('../editor/View3D.svelte') then { default: View3D }}
-        <View3D
-          project={snapshot()}
-          tl={store.tl}
-          time={store.time}
-          playing={store.playing}
-          highlight={store.selection[0]}
-          onclose={() => (view3d = false)}
-        />
-      {/await}
-    {/if}
+      {#if store && store.editable}
+        <div class="info" data-testid="info">
+          {#if coord}
+            <div data-testid="coords">{coord[0]}</div>
+            <div>{coord[1]}</div>
+          {:else if store.selection.length > 1}
+            <div>{t('editor.selected', { n: store.selection.length })}</div>
+          {:else}
+            <div>
+              {store.project.performers.length === 0
+                ? t('editor.emptyHint')
+                : t('editor.performers', { n: store.project.performers.length })}
+            </div>
+          {/if}
+        </div>
+      {/if}
 
-    {#if store && sheet}
-      <aside
-        class="sheet card"
-        class:musicwide={sheet === 'music'}
-        bind:this={sheetEl}
-        data-testid="sheet"
-        aria-label={t(`sheet.${sheet}`)}
-      >
-        <button
-          class="close"
-          aria-label={t('common.close')}
-          onclick={() => (sheet = null)}
-          data-testid="sheet-close"
+      {#if view3d && store}
+        {#await import('../editor/View3D.svelte') then { default: View3D }}
+          <View3D
+            project={snapshot()}
+            tl={store.tl}
+            time={store.time}
+            playing={store.playing}
+            highlight={store.selection[0]}
+            onclose={() => (view3d = false)}
+          />
+        {/await}
+      {/if}
+
+      {#if store && sheet}
+        <aside
+          class="sheet card"
+          class:musicwide={sheet === 'music'}
+          bind:this={sheetEl}
+          data-testid="sheet"
+          aria-label={t(`sheet.${sheet}`)}
         >
-          ×
-        </button>
-        {#if sheet === 'performers'}
-          {#await import('../editor/PerformersSheet.svelte') then { default: PerformersSheet }}
-            <PerformersSheet {store} />
-          {/await}
-        {:else if sheet === 'transform'}
-          {#await import('../editor/TransformSheet.svelte') then { default: TransformSheet }}
-            <TransformSheet {store} />
-          {/await}
-        {:else if sheet === 'shapes'}
-          {#await import('../editor/ShapesSheet.svelte') then { default: ShapesSheet }}
-            <ShapesSheet
-              {store}
-              bind:shape
-              getView={() => view}
-              canvasSize={() => size}
-              {client}
-              onclose={() => (sheet = null)}
-            />
-          {/await}
-        {:else if sheet === 'templates'}
-          {#await import('../editor/TemplatesSheet.svelte') then { default: TemplatesSheet }}
-            <TemplatesSheet
-              {store}
-              bind:shape
-              getView={() => view}
-              canvasSize={() => size}
-              {client}
-              onclose={() => (sheet = null)}
-            />
-          {/await}
-        {:else if sheet === 'review' && collide}
-          {#await import('../editor/ReviewSheet.svelte') then { default: ReviewSheet }}
-            <ReviewSheet {store} {collide} onjump={jumpToIssue} />
-          {/await}
-        {:else if sheet === 'path'}
-          {#await import('../editor/PathSheet.svelte') then { default: PathSheet }}
-            <PathSheet {store} />
-          {/await}
-        {:else if sheet === 'view'}
-          {#await import('../editor/ViewSheet.svelte') then { default: ViewSheet }}
-            <ViewSheet
-              {store}
-              onfit={fit}
-              onsheet={() => void openMySheet()}
-              onexport={() => (exporting = true)}
-              onshare={() => (sharing = true)}
-            />
-          {/await}
-        {:else if sheet === 'music' && ctl}
-          {#await import('../editor/MusicSheet.svelte') then { default: MusicSheet }}
-            <MusicSheet {store} {ctl} {engine} {wide} />
-          {/await}
-        {/if}
-      </aside>
-    {/if}
+          <button
+            class="close"
+            aria-label={t('common.close')}
+            onclick={() => (sheet = null)}
+            data-testid="sheet-close"
+          >
+            ×
+          </button>
+          {#if sheet === 'performers'}
+            {#await import('../editor/PerformersSheet.svelte') then { default: PerformersSheet }}
+              <PerformersSheet {store} />
+            {/await}
+          {:else if sheet === 'transform'}
+            {#await import('../editor/TransformSheet.svelte') then { default: TransformSheet }}
+              <TransformSheet {store} />
+            {/await}
+          {:else if sheet === 'shapes'}
+            {#await import('../editor/ShapesSheet.svelte') then { default: ShapesSheet }}
+              <ShapesSheet
+                {store}
+                bind:shape
+                getView={() => view}
+                canvasSize={() => size}
+                {client}
+                onclose={() => (sheet = null)}
+              />
+            {/await}
+          {:else if sheet === 'templates'}
+            {#await import('../editor/TemplatesSheet.svelte') then { default: TemplatesSheet }}
+              <TemplatesSheet
+                {store}
+                bind:shape
+                getView={() => view}
+                canvasSize={() => size}
+                {client}
+                onclose={() => (sheet = null)}
+              />
+            {/await}
+          {:else if sheet === 'review' && collide}
+            {#await import('../editor/ReviewSheet.svelte') then { default: ReviewSheet }}
+              <ReviewSheet {store} {collide} onjump={jumpToIssue} />
+            {/await}
+          {:else if sheet === 'path'}
+            {#await import('../editor/PathSheet.svelte') then { default: PathSheet }}
+              <PathSheet {store} />
+            {/await}
+          {:else if sheet === 'view'}
+            {#await import('../editor/ViewSheet.svelte') then { default: ViewSheet }}
+              <ViewSheet
+                {store}
+                onfit={fit}
+                onsheet={() => void openMySheet()}
+                onexport={() => (exporting = true)}
+                onshare={() => (sharing = true)}
+              />
+            {/await}
+          {:else if sheet === 'music' && ctl}
+            {#await import('../editor/MusicSheet.svelte') then { default: MusicSheet }}
+              <MusicSheet {store} {ctl} {engine} {wide} />
+            {/await}
+          {/if}
+        </aside>
+      {/if}
+    </div>
   </div>
 
   <div class="tools" role="toolbar" aria-label={t('editor.tools')}>
@@ -1048,9 +1054,32 @@
   }
   .canvas-box {
     grid-area: canvas;
-    position: relative;
     min-height: 0;
     overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+  }
+  .ro-bar {
+    flex: none;
+    min-height: 52px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    padding: 4px 12px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    font-size: 0.85rem;
+  }
+  .ro-bar .back {
+    min-height: 44px;
+    padding: 0 14px;
+    margin-left: auto;
   }
   canvas {
     position: absolute;
@@ -1074,12 +1103,6 @@
     pointer-events: none;
     display: grid;
     gap: 6px;
-  }
-  .info .back {
-    pointer-events: auto;
-    min-height: 44px;
-    justify-self: start;
-    padding: 0 14px;
   }
   .sheet :global(h2) {
     padding-right: 44px;

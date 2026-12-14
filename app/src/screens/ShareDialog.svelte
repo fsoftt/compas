@@ -206,16 +206,6 @@
   .ok {
     color: var(--gold-text);
   }
-  .check {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    min-height: 44px;
-  }
-  .check input {
-    width: 24px;
-    height: 24px;
-  }
   select,
   textarea {
     min-height: 48px;

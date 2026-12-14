@@ -138,3 +138,60 @@ a {
     display: none !important;
   }
 }
+
+/* Every checkbox is a switch inside a full-width row: the whole row (min 48px tall) is the tap target. */
+.check {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 48px;
+  width: 100%;
+  cursor: pointer;
+}
+.check input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  position: relative;
+  width: 52px;
+  height: 30px;
+  margin: 0;
+  border-radius: 15px;
+  border: 2px solid var(--muted);
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.check input[type='checkbox']::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.15s;
+}
+.check input[type='checkbox']:checked {
+  background: var(--purple-strong);
+  border-color: var(--purple-strong);
+}
+.check input[type='checkbox']:checked::after {
+  transform: translateX(22px);
+  background: #fff;
+}
+.check input[type='checkbox']:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+.check input[type='checkbox']:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  .check input[type='checkbox'],
+  .check input[type='checkbox']::after {
+    transition: none;
+  }
+}
