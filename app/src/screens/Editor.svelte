@@ -377,7 +377,7 @@
           fitted = true;
         }
       }
-      schedule();
+      draw(); // resizing clears the canvas: redraw now, not on the next frame
     });
     ro.observe(box);
     exposeHook();

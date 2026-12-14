@@ -1,4 +1,32 @@
-# Compas — Plan v0.1
+# Compas — Plan v0.2
+
+## Status
+
+All milestones are done and live at https://fsoftt.github.io/compas/ (landing) and /compas/app/ (app).
+
+| Milestone | Scope | PR |
+|---|---|---|
+| M0 | Scaffold, PWA, i18n, theme, storage, CI and deploy | #1 |
+| M1 | Formation editor | #2 |
+| M2 | Animation and timeline | #3 |
+| M3 | Music sync | #4 |
+| M4 | Coordinate sheets (PDF) and `.compas` files | #5 |
+| Phase 2: collisions and templates | Collision detection, shape templates, optimal assignment | #7 |
+| Phase 2: share and 3D | Share by link, read-only viewer, 3D view | #6 |
+| Final polish | Templates inside `.compas`, switches, read-only banner, viewer language, 3D foot camera, docs and landing gallery | #8 |
+
+## Future ideas
+
+- Real-time collaboration (several directors editing one show).
+- Audio stems and drill counts derived from MIDI.
+- Printable dot books (small pocket pages with the next sets).
+- Props and color guard equipment (flags, rifles, large props) with their own paths.
+- Multi-show seasons: shared performer rosters and reusable sections across shows.
+- iOS testing on real devices (Safari audio, OPFS and PWA install behaviour).
+- Real-GPU 3D performance check (all measurements so far used software rendering).
+- Optional cloud sync with end-to-end encryption.
+
+---
 
 Compas is an open source editor for marching band choreography (drill). It runs as a PWA on GitHub Pages and works offline. It is inspired by OpenMarch. The difference: it runs in the browser on any device, phone included, and is made for parades as well as fields.
 
@@ -72,4 +100,4 @@ Everything is in one JSON document. The `.compas` file is a zip with `project.js
 
 ## Next step
 
-M0 scaffold.
+Collect feedback from real rehearsals and pick from the future ideas above.
