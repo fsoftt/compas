@@ -380,6 +380,7 @@ export const es: Record<string, string> = {
   'export.fileHelp':
     'Un archivo .compas con la coreografía (y la música) para guardarlo o pasarlo a otro teléfono.',
   'export.withAudio': 'Incluir la música',
+  'export.withTemplates': 'Incluir mis plantillas',
   'export.noAudio': 'Esta coreografía no tiene música',
   'export.json': 'Exportar JSON',
   'export.share': 'Compartir',

@@ -376,6 +376,7 @@ export const en: Record<string, string> = {
   'export.paths': 'Draw the path from the previous set',
   'export.fileHelp': 'A .compas file with the drill (and the music) to keep it or send it to another phone.',
   'export.withAudio': 'Include the music',
+  'export.withTemplates': 'Include my shape templates',
   'export.noAudio': 'This drill has no music',
   'export.json': 'Export JSON',
   'export.share': 'Share',

@@ -2,6 +2,7 @@ import { unzipSync, zipSync, strToU8, strFromU8 } from 'fflate';
 import { migrateProject, SCHEMA_VERSION, venueSize, type Project } from './model';
 import { sanitizeSegments } from './tempo';
 import { MAX_COORD, MAX_COUNTS, MAX_PERFORMERS, MAX_SETS } from './sanitize';
+import type { StoredTemplate } from './storage';
 
 /** `.compas` = a zip with `project.json` ({format, version, project}) and optionally `audio/<file>`. */
 export const COMPAS_EXT = '.compas';
@@ -38,17 +39,29 @@ export interface AudioPayload {
 export interface Unpacked {
   project: Project;
   audio?: AudioPayload;
+  /** The author's custom shape templates (optional `templates.json`), already sanitized. */
+  templates?: StoredTemplate[];
 }
+
+export const MAX_TEMPLATES = 200;
+const MAX_TPL_STROKES = 60;
+const MAX_TPL_PTS = 2000;
+const MAX_TPL_JSON = 4 * 1024 * 1024;
 
 // eslint-disable-next-line no-control-regex
 const safeName = (n: string) => n.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').slice(0, 120) || 'audio';
 
 /** Zip a project (and its audio). The audio is stored, not deflated: it is already compressed. */
-export function packCompas(project: Project, audio?: AudioPayload): Uint8Array {
+export function packCompas(project: Project, audio?: AudioPayload, templates?: StoredTemplate[]): Uint8Array {
   const doc = { format: FORMAT, version: SCHEMA_VERSION, project };
   const files: Record<string, Uint8Array | [Uint8Array, { level: 0 | 6 }]> = {
     'project.json': [strToU8(JSON.stringify(doc)), { level: 6 }],
   };
+  if (templates?.length)
+    files['templates.json'] = [
+      strToU8(JSON.stringify({ format: FORMAT, templates: templates.slice(0, MAX_TEMPLATES) })),
+      { level: 6 },
+    ];
   if (audio) files[`audio/${safeName(audio.name)}`] = [audio.bytes, { level: 0 }];
   return zipSync(files);
 }
@@ -172,7 +185,8 @@ export function unpackCompas(bytes: Uint8Array, limits: ImportLimits = DEFAULT_L
         total += f.originalSize;
         if (total > limits.maxUncompressed) throw new ImportError('tooBig');
         if (f.name === 'project.json' && f.originalSize > limits.maxJson) throw new ImportError('tooBig');
-        return f.name === 'project.json' || f.name.startsWith('audio/');
+        if (f.name === 'templates.json' && f.originalSize > MAX_TPL_JSON) return false;
+        return f.name === 'project.json' || f.name === 'templates.json' || f.name.startsWith('audio/');
       },
     });
   } catch (e) {
@@ -201,7 +215,67 @@ export function unpackCompas(bytes: Uint8Array, limits: ImportLimits = DEFAULT_L
     const name = project.music?.audio?.name ?? audioKey.slice(6);
     audio = { name, type: project.music?.audio?.type || 'audio/mpeg', bytes: files[audioKey] };
   }
-  return { project, audio };
+  return { project, audio, templates: parseTemplates(files['templates.json']) };
+}
+
+const pts = (v: unknown, budget: { n: number }) => {
+  if (!Array.isArray(v)) return [];
+  const out: { x: number; y: number }[] = [];
+  for (const p of v) {
+    if (budget.n <= 0) break;
+    if (isObj(p) && num(p.x) && num(p.y)) {
+      out.push({
+        x: Math.max(-MAX_COORD, Math.min(MAX_COORD, p.x as number)),
+        y: Math.max(-MAX_COORD, Math.min(MAX_COORD, p.y as number)),
+      });
+      budget.n--;
+    }
+  }
+  return out;
+};
+
+/** Sanitize a list of templates from a file: capped counts and sizes, only known fields. Never throws. */
+export function sanitizeTemplates(raw: unknown): StoredTemplate[] {
+  const list = Array.isArray(raw) ? raw : [];
+  const out: StoredTemplate[] = [];
+  const seen = new Set<string>();
+  for (const r of list.slice(0, MAX_TEMPLATES)) {
+    if (!isObj(r) || typeof r.id !== 'string' || !r.id || r.id.length > 100 || seen.has(r.id)) continue;
+    const budget = { n: MAX_TPL_PTS };
+    const strokes = Array.isArray(r.strokes)
+      ? r.strokes
+          .slice(0, MAX_TPL_STROKES)
+          .filter(isObj)
+          .map((s) => ({ pts: pts(s.pts, budget), ...(s.closed === true ? { closed: true } : {}) }))
+          .filter((s) => s.pts.length > 0)
+      : [];
+    const points = pts(r.points, budget);
+    if (!strokes.length && points.length < 2) continue;
+    const outline = pts(r.outline, budget);
+    seen.add(r.id);
+    out.push({
+      id: r.id,
+      name: String(clip(r.name, 60) || 'Template'),
+      ...(strokes.length ? { strokes } : { points }),
+      ...(outline.length > 2 ? { outline } : {}),
+      aspect:
+        num(r.aspect) && (r.aspect as number) > 0.05 && (r.aspect as number) < 20 ? (r.aspect as number) : 1,
+      group: 'custom',
+      createdAt: num(r.createdAt) ? (r.createdAt as number) : Date.now(),
+    });
+  }
+  return out;
+}
+
+function parseTemplates(bytes?: Uint8Array): StoredTemplate[] | undefined {
+  if (!bytes || !bytes.length) return undefined;
+  try {
+    const doc = stripUnsafeKeys(JSON.parse(strFromU8(bytes)));
+    const list = sanitizeTemplates(isObj(doc) ? doc.templates : doc);
+    return list.length ? list : undefined;
+  } catch {
+    return undefined; // templates are optional: a bad file never blocks the project
+  }
 }
 
 /** Plain JSON of a project, for debugging (no audio). */
