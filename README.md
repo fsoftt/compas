@@ -123,6 +123,12 @@ Imports are defensive: size caps on the archive, the unzipped total and the JSON
 
 The fragment never reaches a server. `<data>` is base64url of a deflated binary: a format byte, a varint header length, a JSON header (venue, set names and counts, sections, performers, curve control points, tempo map, optional audio hint, director language `l`, names-left-out flag `x`), then zigzag varints with every position in 1/8 step as a delta against the previous set. Music is never included; the viewer can load a local file. Links over about 4000 characters show a warning (some apps cut long links); the QR code is offered only for short links. The decoder validates everything and caps allocations. Older links keep working: every new header field is optional.
 
+**Per-performer links (format 2).** For big shows (a 200 x 20 link is over 7000 characters) the share dialog leads with one short link per person (about 750 characters): that person's path travels at full precision (1/1000 step, every set, counts, holds, curves, tempo map, name, label, instrument) so their sheet matches the director's, while the nearest bandmates that fit the size budget are rounded to whole steps and the rest are left out (the viewer says so). "Copy all" produces `T1 · Ana: <link>` lines for a group chat.
+
+### Student mode (`.compas` in the viewer)
+
+A `.compas` can be opened read only instead of imported: "Abrir archivo de coreografia" on Home, the Android share sheet (manifest `share_target`, handled by `public/share-target-sw.js`, installed PWA only), or drag and drop / the desktop file handler, which ask "Ver como alumno" or "Importar para editar". Files exported with "Para alumnos" carry `"mode": "viewer"` in `project.json`, a hint that makes the viewer the default choice. The viewer keeps the show, with its audio in OPFS, under "Shows recibidos" (own IndexedDB store, removable), apart from editable projects.
+
 ## Testing
 
 - `npm test`: unit tests (geometry, snapping, animation, tempo, collisions, assignment, file and share codecs, sanitizing, i18n key parity, PDFs, jobs and storage with `fake-indexeddb`).

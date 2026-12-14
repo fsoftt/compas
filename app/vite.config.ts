@@ -34,13 +34,36 @@ export default defineConfig({
             accept: { 'application/x-compas+zip': ['.compas'] },
           },
         ],
+        // Android: "Compas" in the system share sheet for .compas files (opens the viewer); see public/share-target-sw.js
+        share_target: {
+          action: '/compas/app/share-target',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: {
+            files: [
+              {
+                name: 'file',
+                accept: [
+                  '.compas',
+                  'application/x-compas+zip',
+                  'application/zip',
+                  'application/octet-stream',
+                ],
+              },
+            ],
+          },
+        },
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
           { src: 'icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'], navigateFallback: 'index.html' },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        navigateFallback: 'index.html',
+        importScripts: ['share-target-sw.js'],
+      },
     }),
   ],
   build: { outDir: fileURLToPath(new URL('../dist/app', import.meta.url)), emptyOutDir: true },

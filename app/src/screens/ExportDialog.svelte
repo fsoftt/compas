@@ -31,6 +31,7 @@
   let paths = $state(true);
   let withTemplates = $state(true);
   let withBand = $state(true);
+  let forStudents = $state(false);
   // svelte-ignore state_referenced_locally
   let withAudio = $state(!!project.music?.audioId);
   let progress = $state<{ done: number; total: number } | null>(null);
@@ -62,8 +63,9 @@
           $state.snapshot(project) as Project,
           withAudio,
           (done, total) => (progress = { done, total }),
-          withTemplates,
-          withBand,
+          withTemplates && !forStudents,
+          withBand && !forStudents,
+          forStudents,
         );
         job = ex.job;
         blob = toBlob((await job.promise).bytes, 'application/x-compas+zip');
@@ -182,12 +184,29 @@
         <span>{hasAudio ? t('export.withAudio') : t('export.noAudio')}</span>
       </label>
       <label class="check">
-        <input type="checkbox" bind:checked={withTemplates} disabled={busy} data-testid="export-templates" />
+        <input type="checkbox" bind:checked={forStudents} disabled={busy} data-testid="export-students" />
+        <span>{t('export.forStudents')}</span>
+      </label>
+      {#if forStudents}<p class="hint" data-testid="export-students-help">
+          {t('export.forStudentsHelp')}
+        </p>{/if}
+      <label class="check">
+        <input
+          type="checkbox"
+          bind:checked={withTemplates}
+          disabled={busy || forStudents}
+          data-testid="export-templates"
+        />
         <span>{t('export.withTemplates')}</span>
       </label>
       {#if project.bandId}
         <label class="check">
-          <input type="checkbox" bind:checked={withBand} disabled={busy} data-testid="export-band" />
+          <input
+            type="checkbox"
+            bind:checked={withBand}
+            disabled={busy || forStudents}
+            data-testid="export-band"
+          />
           <span>{t('export.withBand')}</span>
         </label>
       {/if}

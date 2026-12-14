@@ -7,9 +7,11 @@
   import Bands from './screens/Bands.svelte';
   import BandEditor from './screens/BandEditor.svelte';
   import { importer } from './lib/importer.svelte';
+  import { takeSharedFile } from './lib/shareTarget';
 
   let dragging = $state(false);
   importer.onImported = (p) => go(`#/p/${p.id}`);
+  importer.onView = (id) => go(`#/s/${encodeURIComponent(id)}`);
   const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
   function dragover(e: DragEvent) {
     if (!hasFiles(e)) return;
@@ -21,14 +23,21 @@
     e.preventDefault();
     dragging = false;
     const f = e.dataTransfer?.files[0];
-    if (f) void importer.handle(f);
+    if (f) void importer.ask(f);
   }
   // PWA file handler: the OS opens a .compas with the installed app
   type LaunchQueue = { setConsumer(fn: (p: { files: { getFile(): Promise<File> }[] }) => void): void };
   const lq = (window as unknown as { launchQueue?: LaunchQueue }).launchQueue;
   lq?.setConsumer(async (params) => {
     const h = params.files?.[0];
-    if (h) void importer.handle(await h.getFile());
+    if (h) void importer.ask(await h.getFile());
+  });
+  // Android share sheet: the service worker left the file in a cache and sent us to #/open
+  $effect(() => {
+    if (router.route.name !== 'open') return;
+    history.replaceState(null, '', '#/');
+    router.route = { name: 'home' };
+    void takeSharedFile().then((f) => f && importer.view(f));
   });
 </script>
 
@@ -54,6 +63,12 @@
           <Viewer data={router.route.data} performer={router.route.performer} />
         {/await}
       {/key}
+    {:else if router.route.name === 'show'}
+      {#key router.route.id}
+        {#await import('./screens/Viewer.svelte') then { default: Viewer }}
+          <Viewer showId={router.route.id} />
+        {/await}
+      {/key}
     {:else if router.route.name === 'settings'}
       <Settings />
     {:else if router.route.name === 'bands'}
@@ -64,7 +79,7 @@
       <Home />
     {/if}
   </main>
-  {#if router.route.name !== 'editor' && router.route.name !== 'sheet' && router.route.name !== 'view'}
+  {#if router.route.name !== 'editor' && router.route.name !== 'sheet' && router.route.name !== 'view' && router.route.name !== 'show'}
     <nav aria-label="Main">
       <button
         class:active={router.route.name !== 'settings' &&

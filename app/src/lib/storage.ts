@@ -17,6 +17,20 @@ interface CompasDB extends DBSchema {
   templates: { key: string; value: StoredTemplate };
   /** Bands: roster of musicians plus repertoire of pieces. */
   bands: { key: string; value: Band };
+  /** Shows received as a file (student mode), apart from the editable projects. */
+  shows: { key: string; value: ReceivedShow; indexes: { 'by-received': number } };
+}
+
+/** A show someone sent as a `.compas` and the student keeps to watch: read only, with its own audio file. */
+export interface ReceivedShow {
+  id: string;
+  name: string;
+  receivedAt: number;
+  /** The show (validated; no audio reference of the sender). */
+  project: Project;
+  /** Where the embedded audio went (file store key) and what it is. */
+  audioFile?: string;
+  audio?: { name: string; type: string; size: number };
 }
 
 export type StoredTemplate = Template & { createdAt: number };
@@ -24,7 +38,7 @@ export type StoredTemplate = Template & { createdAt: number };
 let dbPromise: Promise<IDBPDatabase<CompasDB>> | undefined;
 
 function db(): Promise<IDBPDatabase<CompasDB>> {
-  dbPromise ??= openDB<CompasDB>('compas', 4, {
+  dbPromise ??= openDB<CompasDB>('compas', 5, {
     upgrade(d, oldVersion) {
       if (oldVersion < 1) {
         const store = d.createObjectStore('projects', { keyPath: 'id' });
@@ -34,6 +48,8 @@ function db(): Promise<IDBPDatabase<CompasDB>> {
       if (oldVersion < 2) d.createObjectStore('peaks');
       if (oldVersion < 3) d.createObjectStore('templates', { keyPath: 'id' });
       if (oldVersion < 4) d.createObjectStore('bands', { keyPath: 'id' });
+      if (oldVersion < 5)
+        d.createObjectStore('shows', { keyPath: 'id' }).createIndex('by-received', 'receivedAt');
     },
   });
   return dbPromise;
@@ -127,5 +143,22 @@ export const bandStore = {
   },
   async delete(id: string) {
     await (await db()).delete('bands', id);
+  },
+};
+
+/** Shows received as a file, newest first. */
+export const showStore = {
+  async list(): Promise<ReceivedShow[]> {
+    const all = await (await db()).getAll('shows');
+    return all.sort((a, b) => b.receivedAt - a.receivedAt);
+  },
+  async get(id: string): Promise<ReceivedShow | undefined> {
+    return (await db()).get('shows', id);
+  },
+  async put(s: ReceivedShow) {
+    await (await db()).put('shows', s);
+  },
+  async delete(id: string) {
+    await (await db()).delete('shows', id);
   },
 };

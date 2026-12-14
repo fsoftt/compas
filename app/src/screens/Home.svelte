@@ -17,6 +17,8 @@
   import { importer } from '../lib/importer.svelte';
   import { focusTrap } from '../lib/focusTrap';
   import { validateVenueDims, rangeOf, type DimField } from '../lib/validation';
+  import { listReceivedShows, removeReceivedShow } from '../lib/shows';
+  import type { ReceivedShow } from '../lib/storage';
 
   let projects = $state<Project[]>([]);
   let loaded = $state(false);
@@ -37,12 +39,31 @@
   let exporting = $state<Project | null>(null);
   let sharing = $state<Project | null>(null);
   let importInput = $state<HTMLInputElement>();
+  let openInput = $state<HTMLInputElement>();
+  let received = $state<ReceivedShow[]>([]);
+  let removing = $state('');
   let opener: HTMLElement | null = null;
   const getOpener = () => opener;
 
   async function refresh() {
     projects = await listProjects();
+    received = await listReceivedShows();
     loaded = true;
+  }
+  async function removeShow(s: ReceivedShow) {
+    if (removing !== s.id) {
+      removing = s.id; // first tap asks, second removes (the audio goes with it)
+      return;
+    }
+    removing = '';
+    await removeReceivedShow(s.id);
+    await refresh();
+  }
+  function pickOpen(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = '';
+    if (f) void importer.view(f);
   }
   refresh();
   $effect(() => {
@@ -180,6 +201,21 @@
     </button>
   </header>
 
+  <div class="openrow">
+    <input
+      bind:this={openInput}
+      type="file"
+      accept=".compas,application/x-compas+zip,application/zip,application/octet-stream"
+      class="hidden"
+      onchange={pickOpen}
+      data-testid="open-file"
+    />
+    <button class="btn" onclick={() => openInput?.click()} data-testid="open-file-btn">
+      {t('home.openFile')}
+    </button>
+    <small>{t('home.openFileHelp')}</small>
+  </div>
+
   {#if loaded && projects.length === 0}
     <div class="empty" data-testid="empty">
       <svg viewBox="0 0 200 120" width="220" aria-hidden="true">
@@ -277,6 +313,40 @@
         </li>
       {/each}
     </ul>
+  {/if}
+
+  {#if received.length > 0}
+    <section class="received" data-testid="received">
+      <h2>{t('home.received')}</h2>
+      <ul>
+        {#each received as s (s.id)}
+          <li class="card" data-testid="received-item">
+            <button
+              class="open"
+              onclick={() => go(`#/s/${encodeURIComponent(s.id)}`)}
+              data-testid="received-open"
+            >
+              <span class="badge viewer">{t('viewer.readonly')}</span>
+              <strong>{s.name}</strong>
+              <small>
+                {t('home.received.info', { n: s.project.performers.length, date: fmt(s.receivedAt) })}{s.audio
+                  ? ` · ${t('home.received.audio')}`
+                  : ''}
+              </small>
+            </button>
+            <button
+              class="btn"
+              class:danger={removing === s.id}
+              onclick={() => removeShow(s)}
+              onblur={() => (removing = '')}
+              data-testid="received-remove"
+            >
+              {removing === s.id ? t('home.received.confirm') : t('home.received.remove')}
+            </button>
+          </li>
+        {/each}
+      </ul>
+    </section>
   {/if}
 
   <button
@@ -544,6 +614,33 @@
     border-radius: 99px;
     background: var(--purple-strong);
     color: #fff;
+  }
+  .openrow {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin: -4px 0 16px;
+  }
+  .received {
+    margin-top: 28px;
+    display: grid;
+    gap: 10px;
+  }
+  .received h2 {
+    font-size: 1.15rem;
+  }
+  .received li {
+    gap: 8px;
+  }
+  .badge.viewer {
+    background: var(--surface-2);
+    color: var(--muted);
+    border: 1px solid var(--line);
+  }
+  .btn.danger {
+    color: var(--danger-text);
+    border-color: var(--danger-text);
   }
   .badge.street {
     background: var(--crimson-strong);
