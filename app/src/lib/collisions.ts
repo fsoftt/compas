@@ -21,7 +21,7 @@ export interface CollideSettings {
 }
 
 export interface Issue {
-  /** Stable within a set: kind + set + performers. */
+  /** Unique: kind + phase + set + performers. */
   key: string;
   kind: IssueKind;
   /** Index of the set the issue belongs to (the one being reached, for moves). */
@@ -198,7 +198,8 @@ function analyzeUnit(
   for (const [id, l] of leaves) {
     const startsOut = !inside(prev.positions[id], w, h);
     const endsOut = !inside(set.positions[id], w, h);
-    if (startsOut && endsOut) continue; // already reported as standing outside
+    // standing outside at either end is already reported for that set: one entry per dot, not one more for the walk
+    if (startsOut || endsOut) continue;
     out.push({
       kind: 'venue',
       phase: 'move',
@@ -313,7 +314,7 @@ export class CollisionAnalyzer {
           ...r,
           setIndex: i,
           setId: set.id,
-          key: `${r.kind}|${set.id}|${r.a}|${r.b ?? ''}`,
+          key: `${r.kind}|${r.phase}|${set.id}|${r.a}|${r.b ?? ''}`,
           t0: base + r.t0,
           tAt: base + r.tAt,
           t1: base + r.t1,

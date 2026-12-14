@@ -193,6 +193,19 @@ describe('collisions: static, stride, venue', () => {
     expect(mv[0].phase).toBe('move');
   });
 
+  it('walking out of the venue and standing there is one issue with a unique key', () => {
+    const p = make([[10, 10]], [[300, 10]]); // street 200 x 40: ends outside
+    const issues = analyzeProject(p);
+    const v = issues.filter((i) => i.kind === 'venue');
+    expect(v).toHaveLength(1);
+    expect(v[0].phase).toBe('set');
+    expect(new Set(issues.map((i) => i.key)).size).toBe(issues.length);
+    // the way back in is not reported again: the previous set already shows the dot outside
+    p.sets.push(newSet('S3', 20, { p0: { x: 100, y: 10 } }));
+    const back = analyzeProject(p).filter((i) => i.kind === 'venue');
+    expect(back.map((i) => [i.setIndex, i.phase])).toEqual([[1, 'set']]);
+  });
+
   it('countByKind and activeAt', () => {
     const p = make(
       [
