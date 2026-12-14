@@ -56,7 +56,11 @@
       let blob: Blob;
       let name: string;
       if (tab === 'file') {
-        const ex = await exportCompas(project, withAudio, (done, total) => (progress = { done, total }));
+        const ex = await exportCompas(
+          $state.snapshot(project) as Project,
+          withAudio,
+          (done, total) => (progress = { done, total }),
+        );
         job = ex.job;
         blob = toBlob((await job.promise).bytes, 'application/x-compas+zip');
         name = exportName(project);

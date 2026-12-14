@@ -242,6 +242,24 @@ test.describe('.compas files', () => {
 });
 
 test.describe('home and settings', () => {
+  test('export a .compas from the home menu (project is not a plain object there)', async ({
+    page,
+  }, info) => {
+    await setup(page, 24);
+    await closeSheet(page);
+    await page.getByTestId('back').click();
+    await page.getByTestId('project-menu').click();
+    await page.getByTestId('export').click();
+    await page.getByTestId('export-tab-file').click();
+    const dl = page.waitForEvent('download');
+    await page.getByTestId('export-go').click();
+    const d = await dl;
+    expect(d.suggestedFilename()).toMatch(/\.compas$/);
+    const f = info.outputPath('home.compas');
+    await d.saveAs(f);
+    expect(readFileSync(f).length).toBeGreaterThan(5000);
+    await expect(page.getByTestId('export-error')).toHaveCount(0);
+  });
   test('duplicate a drill', async ({ page }) => {
     await drill(page, 'Original');
     await page.getByTestId('back').click();

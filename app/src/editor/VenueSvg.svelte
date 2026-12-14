@@ -44,6 +44,8 @@
   aria-label={label}
   preserveAspectRatio="xMidYMid meet"
   class="vsvg"
+  style:aspect-ratio={win.w / win.h}
+  style:width="min(100%, {190 * (win.w / win.h)}px)"
   data-testid="set-diagram"
 >
   <rect x={win.x} y={win.y} width={win.w} height={win.h} fill="#ffffff" />
@@ -85,7 +87,6 @@
 
 <style>
   .vsvg {
-    width: 100%;
     height: auto;
     display: block;
     max-height: 190px;

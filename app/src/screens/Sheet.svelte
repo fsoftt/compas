@@ -256,6 +256,8 @@
     }
     .swatch {
       border-color: #000;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
     }
   }
 </style>
