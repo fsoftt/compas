@@ -64,11 +64,7 @@ const ALIASES: [RegExp, InstrumentId][] = [
 /** The figure to draw for a performer's instrument / section id. Unknown or missing: a generic musician. */
 export function normalizeInstrument(raw?: string | null): InstrumentId {
   if (!raw) return 'generic';
-  const s = raw
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .trim();
+  const s = raw.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
   if ((INSTRUMENT_IDS as string[]).includes(s)) return s as InstrumentId;
   for (const [re, id] of ALIASES) if (re.test(s)) return id;
   return 'generic';

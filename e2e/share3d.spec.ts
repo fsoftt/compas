@@ -281,8 +281,25 @@ test.describe('3D view', () => {
   test('200 performers: frame rate', async ({ page }) => {
     await openProject(page, 'field', 'Banda grande');
     // every instrument, so every figure type is on screen
-    const kinds = ['trumpet','trombone','baritone','tuba','sax','clarinet','flute','lyra','snare','bass','cymbals','tenors','guard','baton','drummajor'];
-    for (let i = 0; i < kinds.length; i++) await addPerformers(page, i === 0 ? 18 : 13, kinds[i], i === kinds.length - 1);
+    const kinds = [
+      'trumpet',
+      'trombone',
+      'baritone',
+      'tuba',
+      'sax',
+      'clarinet',
+      'flute',
+      'lyra',
+      'snare',
+      'bass',
+      'cymbals',
+      'tenors',
+      'guard',
+      'baton',
+      'drummajor',
+    ];
+    for (let i = 0; i < kinds.length; i++)
+      await addPerformers(page, i === 0 ? 18 : 13, kinds[i], i === kinds.length - 1);
     await page.getByTestId('set-add').click();
     const s = await state(page);
     const ids = s.performers.map((p) => p.id);

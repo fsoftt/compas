@@ -23,7 +23,6 @@ import {
   type Texture,
   WebGLRenderer,
   type BufferGeometry,
-  type Material,
 } from 'three';
 import { METERS_PER_STEP as M, venueSize, type Performer, type Project } from '../model';
 import type { Pt } from '../geometry';
@@ -40,7 +39,6 @@ import {
   poseToOrbit,
   smoothPose,
   standPose,
-  stepBob,
   targetYaw,
   turnToward,
   v3,
@@ -54,7 +52,14 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { Labels3D } from './labels3d';
 import { buildFigure } from './figureGeometry';
 import { figureMaterial, type FigureMaterial } from './figureMaterial';
-import { bodyBob, normalizeInstrument, INSTRUMENT_IDS, stepPhase, strideAmp, type InstrumentId } from './figurePose';
+import {
+  bodyBob,
+  normalizeInstrument,
+  INSTRUMENT_IDS,
+  stepPhase,
+  strideAmp,
+  type InstrumentId,
+} from './figurePose';
 
 /** Counts looked ahead to find which way a performer is heading. */
 export const LOOKAHEAD = 0.15;
@@ -218,7 +223,9 @@ export class Scene3D {
     glowGeo.rotateX(-Math.PI / 2);
     this.glow = new Mesh(
       glowGeo,
-      this.own(new MeshBasicMaterial({ color: '#ffc83d', transparent: true, opacity: 0.28, depthWrite: false })),
+      this.own(
+        new MeshBasicMaterial({ color: '#ffc83d', transparent: true, opacity: 0.28, depthWrite: false }),
+      ),
     );
     this.glow.position.y = 0.03;
     this.glow.visible = false;
@@ -362,8 +369,14 @@ export class Scene3D {
       if (!cap) continue;
       for (const lod of [0, 1, 2] as const) {
         const geo = this.template(kind, lod).clone();
-        geo.setAttribute('iCol', new InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(DynamicDrawUsage));
-        geo.setAttribute('iAnim', new InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(DynamicDrawUsage));
+        geo.setAttribute(
+          'iCol',
+          new InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(DynamicDrawUsage),
+        );
+        geo.setAttribute(
+          'iAnim',
+          new InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(DynamicDrawUsage),
+        );
         const mesh = new InstancedMesh(geo, this.figMat, cap);
         mesh.instanceMatrix.setUsage(DynamicDrawUsage);
         mesh.frustumCulled = false;
@@ -625,13 +638,21 @@ export class Scene3D {
       const k = g.n++;
       const s = Math.sin(this.yaw[i]);
       const c = Math.cos(this.yaw[i]);
-      put(g.mesh.instanceMatrix.array as Float32Array, k * 16, c, s, x, bodyBob(count, this.walk[i], motion), z);
+      put(
+        g.mesh.instanceMatrix.array as Float32Array,
+        k * 16,
+        c,
+        s,
+        x,
+        bodyBob(count, this.walk[i], motion),
+        z,
+      );
       const col = g.mesh.geometry.getAttribute('iCol').array as Float32Array;
       col[k * 3] = this.rgb[i * 3];
       col[k * 3 + 1] = this.rgb[i * 3 + 1];
       col[k * 3 + 2] = this.rgb[i * 3 + 2];
       const an = g.mesh.geometry.getAttribute('iAnim').array as Float32Array;
-      an[k * 4] = stepPhase(count, ((i * 37) % 100) / 100 * 0.05);
+      an[k * 4] = stepPhase(count, (((i * 37) % 100) / 100) * 0.05);
       an[k * 4 + 1] = this.walk[i];
       an[k * 4 + 2] = strideAmp(speed);
       an[k * 4 + 3] = motion;
@@ -640,7 +661,13 @@ export class Scene3D {
       for (let i = 0; i < n; i++) {
         const id = this.ids[i];
         const show = !!pos[id] && i !== hideIdx && (!this.soloId || id === this.soloId);
-        this.labels.place(i, this.px[i], this.kinds[i] === 'tuba' ? 2.75 : this.kinds[i] === 'drummajor' ? 2.55 : 2.4, this.pz[i], show);
+        this.labels.place(
+          i,
+          this.px[i],
+          this.kinds[i] === 'tuba' ? 2.75 : this.kinds[i] === 'drummajor' ? 2.55 : 2.4,
+          this.pz[i],
+          show,
+        );
       }
       this.labels.commit();
     }
@@ -657,7 +684,9 @@ export class Scene3D {
     // highlighted performer: ring and beam under / above them
     const hi = this.highlightId ? this.ids.indexOf(this.highlightId) : -1;
     const showMarker =
-      hi >= 0 && !(this._mode === 'foot' && this.highlightId === this.followId) && (!this.soloId || this.soloId === this.highlightId);
+      hi >= 0 &&
+      !(this._mode === 'foot' && this.highlightId === this.followId) &&
+      (!this.soloId || this.soloId === this.highlightId);
     this.ring.visible = this.beam.visible = this.glow.visible = showMarker;
     if (showMarker) {
       this.ring.position.set(this.px[hi], 0.04, this.pz[hi]);

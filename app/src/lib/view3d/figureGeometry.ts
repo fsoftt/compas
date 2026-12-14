@@ -176,7 +176,8 @@ function human(a: Acc, id: InstrumentId) {
   torso.translate(0, 1.19, 0);
   a.add(torso, jacket);
   a.ball([0, 1.465, 0], 0.2, 0.05, 0.11, jacket, a.seg(8, 5), a.seg(4, 3));
-  if ((!lady || id === 'baton') && !a.tiny) a.limb([0, 0.9, 0], [0, 0.97, 0], 0.17, 0.165, { color: BLACK }, a.seg(10, 6));
+  if ((!lady || id === 'baton') && !a.tiny)
+    a.limb([0, 0.9, 0], [0, 0.97, 0], 0.17, 0.165, { color: BLACK }, a.seg(10, 6));
   if (!a.lo) a.box([0, 0.935, 0.118], [0.05, 0.05, 0.012], { color: BRASS, metal: 0.9 });
   // pelvis
   if (!a.tiny) a.box([0, 0.9, 0], [0.3, 0.13, 0.19], legsSkin ? { tint: TINT.section } : trousers);
@@ -184,7 +185,8 @@ function human(a: Acc, id: InstrumentId) {
   if (id !== 'guard' && id !== 'generic' && !a.tiny) {
     a.limb([0.13, 1.42, 0.098], [-0.1, 1.0, 0.118], 0.022, 0.022, { color: WHITE }, 4);
   }
-  if (!a.lo) for (const s of [1, -1]) a.ball([s * 0.2, 1.46, 0], 0.07, 0.03, 0.06, { color: BRASS, metal: 0.8 });
+  if (!a.lo)
+    for (const s of [1, -1]) a.ball([s * 0.2, 1.46, 0], 0.07, 0.03, 0.06, { color: BRASS, metal: 0.8 });
 
   // neck + head
   a.lm([0, 1.45, 0], [0, 1.55, 0], 0.045, 0.04, { color: SKIN });
@@ -192,7 +194,8 @@ function human(a: Acc, id: InstrumentId) {
   if (!a.lo) {
     // nose + eyes so the head reads as a face from the front
     a.ball([0, 1.635, 0.1], 0.016, 0.022, 0.02, { color: '#d39a73' }, 5, 4);
-    for (const s of [1, -1]) a.ball([s * 0.036, 1.665, 0.088], 0.012, 0.012, 0.01, { color: '#1a1a1a' }, 4, 3);
+    for (const s of [1, -1])
+      a.ball([s * 0.036, 1.665, 0.088], 0.012, 0.012, 0.01, { color: '#1a1a1a' }, 4, 3);
   }
 
   // hats and hair
@@ -204,16 +207,51 @@ function human(a: Acc, id: InstrumentId) {
     }
     if (!a.tiny) a.box([0, 1.725, 0.1], [0.17, 0.016, 0.1], { color: BLACK }); // visor
     a.ball([0, 1.93, 0], 0.03, 0.03, 0.03, { color: BRASS, metal: 0.8 }, a.seg(6, 4), 3);
-    a.lathe([0, 1.93, 0], [0, 1, 0], [[0.001, 0], [0.04, 0.03], [0.045, 0.12], [0.02, 0.2], [0.001, 0.22]], { tint: TINT.light }, a.seg(7, 5));
+    a.lathe(
+      [0, 1.93, 0],
+      [0, 1, 0],
+      [
+        [0.001, 0],
+        [0.04, 0.03],
+        [0.045, 0.12],
+        [0.02, 0.2],
+        [0.001, 0.22],
+      ],
+      { tint: TINT.light },
+      a.seg(7, 5),
+    );
   } else if (hat === 'busby') {
     a.limb([0, 1.7, 0], [0, 1.99, 0], 0.1, 0.125, { color: '#2a2018' }, a.seg(10, 6));
     a.limb([0, 1.7, 0], [0, 1.74, 0], 0.108, 0.108, { tint: TINT.section }, a.seg(10, 6));
     a.limb([0, 1.9, 0], [0, 1.93, 0], 0.13, 0.13, { color: BRASS, metal: 0.8 }, a.seg(10, 6));
-    a.lathe([0, 1.99, 0], [0, 1, 0], [[0.001, 0], [0.05, 0.04], [0.05, 0.2], [0.025, 0.34], [0.001, 0.4]], { color: WHITE }, a.seg(7, 5));
+    a.lathe(
+      [0, 1.99, 0],
+      [0, 1, 0],
+      [
+        [0.001, 0],
+        [0.05, 0.04],
+        [0.05, 0.2],
+        [0.025, 0.34],
+        [0.001, 0.4],
+      ],
+      { color: WHITE },
+      a.seg(7, 5),
+    );
   } else if (hat === 'tiara') {
     a.ball([0, 1.72, 0], 0.095, 0.05, 0.1, { color: '#4a3220' }, a.seg(8, 5), a.seg(4, 3));
     a.limb([0, 1.755, 0], [0, 1.8, 0], 0.07, 0.07, { color: WHITE }, a.seg(7, 5));
-    a.lathe([0.04, 1.8, 0], [0, 1, 0], [[0.001, 0], [0.02, 0.03], [0.03, 0.1], [0.001, 0.2]], { tint: TINT.light }, a.seg(6, 4));
+    a.lathe(
+      [0.04, 1.8, 0],
+      [0, 1, 0],
+      [
+        [0.001, 0],
+        [0.02, 0.03],
+        [0.03, 0.1],
+        [0.001, 0.2],
+      ],
+      { tint: TINT.light },
+      a.seg(6, 4),
+    );
   } else {
     // bare head: hair cap and a tail
     a.ball([0, 1.68, -0.012], 0.099, 0.1, 0.104, { color: '#3a2a1e' }, a.seg(8, 5), a.seg(6, 4));
@@ -232,7 +270,8 @@ function human(a: Acc, id: InstrumentId) {
     a.lm([x, 0.93, 0], [x, 0.5, 0], 0.085, 0.063, t);
     if (!a.lo) a.ball([x, 0.5, 0], 0.064, 0.064, 0.064, t, 6, 4);
     a.lm([x, 0.5, 0], [x, 0.1, 0], 0.062, 0.045, sn);
-    if (id === 'baton') a.limb([x, 0.3, 0], [x, 0.07, 0], 0.056, 0.047, { color: WHITE, part: shin }, a.seg(7, 5));
+    if (id === 'baton')
+      a.limb([x, 0.3, 0], [x, 0.07, 0], 0.056, 0.047, { color: WHITE, part: shin }, a.seg(7, 5));
     a.box([x, 0.045, 0.05], [0.1, 0.08, 0.27], { color: id === 'baton' ? WHITE : SHOE, part: shin });
     if (!a.lo && id !== 'baton') a.box([x, 0.092, -0.0], [0.092, 0.03, 0.1], { color: PANTS, part: shin });
   }
@@ -307,22 +346,60 @@ function addStick(a: Acc, hand: V3, dir: V3, length = 0.4, back = 0.07) {
 function instrument(a: Acc, id: InstrumentId) {
   switch (id) {
     case 'trumpet': {
-      a.tube([[0, 1.565, 0.1], [0, 1.57, 0.2], [0, 1.575, 0.38], [0, 1.58, 0.47]], 0.011, brass);
+      a.tube(
+        [
+          [0, 1.565, 0.1],
+          [0, 1.57, 0.2],
+          [0, 1.575, 0.38],
+          [0, 1.58, 0.47],
+        ],
+        0.011,
+        brass,
+      );
       bell(a, [0, 1.58, 0.45], [0, 0.1, 1], 0.014, 0.088, 0.17);
       // the coiled tubing below the lead pipe
-      a.tube([[0, 1.55, 0.14], [0, 1.47, 0.17], [0, 1.46, 0.3], [0, 1.47, 0.43], [0, 1.54, 0.45], [0, 1.57, 0.4]], 0.01, brass);
+      a.tube(
+        [
+          [0, 1.55, 0.14],
+          [0, 1.47, 0.17],
+          [0, 1.46, 0.3],
+          [0, 1.47, 0.43],
+          [0, 1.54, 0.45],
+          [0, 1.57, 0.4],
+        ],
+        0.01,
+        brass,
+      );
       valves(a, [0, 1.5, 0.2], 3, 0.032, 0.05);
       a.limb([0, 1.565, 0.09], [0, 1.568, 0.125], 0.007, 0.016, silver, 6); // mouthpiece
       break;
     }
     case 'trombone': {
-      for (const x of [-0.03, 0.03]) a.limb([x, 1.52, 0.16], [x, 1.52, 0.84], 0.009, 0.009, silver, a.seg(6, 4));
+      for (const x of [-0.03, 0.03])
+        a.limb([x, 1.52, 0.16], [x, 1.52, 0.84], 0.009, 0.009, silver, a.seg(6, 4));
       a.limb([-0.03, 1.52, 0.84], [0.03, 1.52, 0.84], 0.009, 0.009, silver, 5);
       a.limb([-0.03, 1.52, 0.55], [0.03, 1.52, 0.55], 0.007, 0.007, silver, 4);
-      a.tube([[0.03, 1.52, 0.16], [0.06, 1.54, 0.1], [0.11, 1.56, 0.12], [0.13, 1.56, 0.2]], 0.011, brass);
+      a.tube(
+        [
+          [0.03, 1.52, 0.16],
+          [0.06, 1.54, 0.1],
+          [0.11, 1.56, 0.12],
+          [0.13, 1.56, 0.2],
+        ],
+        0.011,
+        brass,
+      );
       a.limb([0.13, 1.56, 0.2], [0.13, 1.56, 0.62], 0.012, 0.014, brass, a.seg(6, 4));
       bell(a, [0.13, 1.56, 0.6], [0, 0.04, 1], 0.016, 0.1, 0.21);
-      a.tube([[-0.03, 1.52, 0.16], [-0.02, 1.54, 0.12], [0, 1.56, 0.1]], 0.009, brass);
+      a.tube(
+        [
+          [-0.03, 1.52, 0.16],
+          [-0.02, 1.54, 0.12],
+          [0, 1.56, 0.1],
+        ],
+        0.009,
+        brass,
+      );
       a.limb([0, 1.563, 0.09], [0, 1.565, 0.125], 0.007, 0.016, silver, 6);
       break;
     }
@@ -330,7 +407,16 @@ function instrument(a: Acc, id: InstrumentId) {
       a.torus([0, 1.22, 0.24], 0.14, 0.024, [0, 0, 1], brass, Math.PI * 2, a.seg(16, 10));
       a.torus([0, 1.22, 0.24], 0.095, 0.02, [0, 0, 1], brass, Math.PI * 2, a.seg(14, 9));
       bell(a, [0.1, 1.28, 0.3], [0.05, 1, 0.22], 0.03, 0.125, 0.3);
-      a.tube([[0, 1.56, 0.1], [0, 1.47, 0.15], [0, 1.37, 0.2], [-0.04, 1.3, 0.24]], 0.011, brass);
+      a.tube(
+        [
+          [0, 1.56, 0.1],
+          [0, 1.47, 0.15],
+          [0, 1.37, 0.2],
+          [-0.04, 1.3, 0.24],
+        ],
+        0.011,
+        brass,
+      );
       valves(a, [-0.07, 1.38, 0.21], 3, 0.028, 0.06);
       a.limb([0, 1.56, 0.095], [0, 1.555, 0.125], 0.007, 0.016, silver, 6);
       break;
@@ -339,20 +425,62 @@ function instrument(a: Acc, id: InstrumentId) {
       // sousaphone: the coil wraps the body, the bell rises over the head and points forward
       a.torus([0, 1.17, 0], 0.36, 0.05, [0, 1, 0], brass, Math.PI * 2, a.seg(20, 12));
       a.torus([0, 1.0, 0], 0.355, 0.04, [0, 1, 0], brass, Math.PI * 2, a.seg(20, 12));
-      a.tube([[0.34, 1.17, 0.05], [0.34, 1.55, -0.08], [0.28, 1.95, -0.02], [0.12, 2.12, 0.18], [0, 2.14, 0.38]], 0.05, brass, false, a.seg(7, 5));
+      a.tube(
+        [
+          [0.34, 1.17, 0.05],
+          [0.34, 1.55, -0.08],
+          [0.28, 1.95, -0.02],
+          [0.12, 2.12, 0.18],
+          [0, 2.14, 0.38],
+        ],
+        0.05,
+        brass,
+        false,
+        a.seg(7, 5),
+      );
       bell(a, [0, 2.14, 0.4], [0, 0.18, 1], 0.07, 0.36, 0.34);
-      a.tube([[0, 1.565, 0.1], [-0.08, 1.45, 0.24], [-0.2, 1.3, 0.3], [-0.3, 1.2, 0.2]], 0.012, brass);
+      a.tube(
+        [
+          [0, 1.565, 0.1],
+          [-0.08, 1.45, 0.24],
+          [-0.2, 1.3, 0.3],
+          [-0.3, 1.2, 0.2],
+        ],
+        0.012,
+        brass,
+      );
       valves(a, [-0.24, 1.2, 0.18], 3, 0.03, 0.07);
       a.limb([0, 1.565, 0.09], [0, 1.56, 0.125], 0.007, 0.016, silver, 6);
       break;
     }
     case 'sax': {
       a.limb([0, 1.54, 0.09], [0, 1.52, 0.14], 0.012, 0.02, BLK_REED, 6);
-      a.tube([[0, 1.52, 0.13], [0, 1.5, 0.2], [-0.03, 1.43, 0.24]], 0.014, brass);
+      a.tube(
+        [
+          [0, 1.52, 0.13],
+          [0, 1.5, 0.2],
+          [-0.03, 1.43, 0.24],
+        ],
+        0.014,
+        brass,
+      );
       a.limb([-0.03, 1.43, 0.24], [-0.09, 0.97, 0.3], 0.022, 0.045, brass, a.seg(10, 6));
-      a.tube([[-0.09, 0.97, 0.3], [-0.1, 0.88, 0.33], [-0.1, 0.9, 0.42], [-0.1, 0.98, 0.47]], 0.042, brass, false, a.seg(7, 5));
+      a.tube(
+        [
+          [-0.09, 0.97, 0.3],
+          [-0.1, 0.88, 0.33],
+          [-0.1, 0.9, 0.42],
+          [-0.1, 0.98, 0.47],
+        ],
+        0.042,
+        brass,
+        false,
+        a.seg(7, 5),
+      );
       bell(a, [-0.1, 0.97, 0.46], [0, 0.85, 0.5], 0.05, 0.11, 0.17);
-      if (!a.lo) for (let i = 0; i < 6; i++) a.ball([-0.05 - i * 0.008, 1.36 - i * 0.07, 0.275 + i * 0.01], 0.014, 0.014, 0.014, silver, 4, 3);
+      if (!a.lo)
+        for (let i = 0; i < 6; i++)
+          a.ball([-0.05 - i * 0.008, 1.36 - i * 0.07, 0.275 + i * 0.01], 0.014, 0.014, 0.014, silver, 4, 3);
       a.limb([0, 1.5, 0.0], [-0.03, 1.46, 0.23], 0.004, 0.004, { color: BLACK }, 3); // neck strap
       break;
     }
@@ -361,23 +489,44 @@ function instrument(a: Acc, id: InstrumentId) {
       a.limb([0, 1.54, 0.1], [0, 1.0, 0.37], 0.014, 0.018, { color: BLACK, metal: 0.2 }, a.seg(7, 5));
       a.limb([0, 1.545, 0.095], [0, 1.52, 0.12], 0.01, 0.015, { color: BLACK }, 5);
       bell(a, [0, 1.01, 0.365], dir, 0.018, 0.045, 0.06, { color: BLACK, metal: 0.2 });
-      if (!a.lo) for (let i = 0; i < 6; i++) a.box([0, 1.47 - i * 0.07, 0.133 + i * 0.035 + 0.016], [0.03, 0.012, 0.008], silver);
+      if (!a.lo)
+        for (let i = 0; i < 6; i++)
+          a.box([0, 1.47 - i * 0.07, 0.133 + i * 0.035 + 0.016], [0.03, 0.012, 0.008], silver);
       break;
     }
     case 'flute': {
       a.limb([0.03, 1.53, 0.08], [-0.62, 1.5, 0.14], 0.0125, 0.0125, silver, a.seg(7, 5));
       a.limb([-0.62, 1.5, 0.14], [-0.64, 1.5, 0.14], 0.014, 0.014, silver, 5);
-      if (!a.lo) for (let i = 0; i < 7; i++) a.ball([-0.1 - i * 0.07, 1.515 - i * 0.004, 0.14], 0.012, 0.007, 0.012, silver, 5, 3);
+      if (!a.lo)
+        for (let i = 0; i < 7; i++)
+          a.ball([-0.1 - i * 0.07, 1.515 - i * 0.004, 0.14], 0.012, 0.007, 0.012, silver, 5, 3);
       break;
     }
     case 'lyra': {
       // vertical lyre on a pole; the bars face the player's front
       a.limb([0.04, 0.95, 0.2], [0.04, 1.18, 0.36], 0.014, 0.014, silver, 5);
-      a.tube([[0.18, 1.5, 0.42], [0.2, 1.33, 0.4], [0.12, 1.19, 0.38], [0.04, 1.18, 0.37], [-0.04, 1.19, 0.38], [-0.12, 1.33, 0.4], [-0.18, 1.5, 0.42]], 0.012, silver);
+      a.tube(
+        [
+          [0.18, 1.5, 0.42],
+          [0.2, 1.33, 0.4],
+          [0.12, 1.19, 0.38],
+          [0.04, 1.18, 0.37],
+          [-0.04, 1.19, 0.38],
+          [-0.12, 1.33, 0.4],
+          [-0.18, 1.5, 0.42],
+        ],
+        0.012,
+        silver,
+      );
       for (let i = 0; i < 9; i++) {
         const u = (i - 4) / 4;
         const h = 0.22 - Math.abs(u) * 0.06;
-        a.box([u * 0.14, 1.27 + h / 2, 0.4 - Math.abs(u) * 0.01], [0.026, h, 0.012], { color: i % 2 ? SILVER : '#bcc3d0', metal: 0.9 }, new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -0.2));
+        a.box(
+          [u * 0.14, 1.27 + h / 2, 0.4 - Math.abs(u) * 0.01],
+          [0.026, h, 0.012],
+          { color: i % 2 ? SILVER : '#bcc3d0', metal: 0.9 },
+          new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -0.2),
+        );
       }
       addStick(a, HANDS.lyra.R, [0.7, -0.5, 0.5], 0.3, 0.08);
       break;
@@ -385,7 +534,8 @@ function instrument(a: Acc, id: InstrumentId) {
     case 'snare': {
       drumShell(a, [0, 0.99, 0.28], 0.18, 0.17, [0, 1, 0.08]);
       a.limb([0, 1.36, 0.0], [0, 1.0, 0.18], 0.012, 0.012, { color: BLACK }, 4); // harness strap
-      for (const s of [1, -1]) addStick(a, s > 0 ? HANDS.snare.L : HANDS.snare.R, [s * -0.2, -0.2, 0.9], 0.38, 0.07);
+      for (const s of [1, -1])
+        addStick(a, s > 0 ? HANDS.snare.L : HANDS.snare.R, [s * -0.2, -0.2, 0.9], 0.38, 0.07);
       break;
     }
     case 'bass': {
@@ -402,8 +552,31 @@ function instrument(a: Acc, id: InstrumentId) {
     case 'cymbals': {
       for (const s of [1, -1]) {
         const x = s * 0.2;
-        a.lathe([x - s * 0.035, 1.24, 0.36], [s, 0, 0], [[0.001, 0.0], [0.04, 0.0], [0.12, 0.03], [0.195, 0.045]], gold2, a.seg(18, 9));
-        a.lathe([x - s * 0.035, 1.24, 0.36], [s, 0, 0], [[0.195, 0.045], [0.2, 0.05], [0.12, 0.034], [0.04, 0.004], [0.001, 0.004]], gold2, a.seg(18, 9));
+        a.lathe(
+          [x - s * 0.035, 1.24, 0.36],
+          [s, 0, 0],
+          [
+            [0.001, 0.0],
+            [0.04, 0.0],
+            [0.12, 0.03],
+            [0.195, 0.045],
+          ],
+          gold2,
+          a.seg(18, 9),
+        );
+        a.lathe(
+          [x - s * 0.035, 1.24, 0.36],
+          [s, 0, 0],
+          [
+            [0.195, 0.045],
+            [0.2, 0.05],
+            [0.12, 0.034],
+            [0.04, 0.004],
+            [0.001, 0.004],
+          ],
+          gold2,
+          a.seg(18, 9),
+        );
         a.ball([x - s * 0.04, 1.24, 0.36], 0.02, 0.02, 0.02, { color: BLACK }, 5, 3);
       }
       break;
@@ -416,7 +589,8 @@ function instrument(a: Acc, id: InstrumentId) {
         drumShell(a, [x, 0.99, z - 0.02 * Math.abs(i - 1.5)], r, 0.17, [x * 0.4, 1, 0.5]);
       });
       a.limb([0, 1.36, 0.0], [0, 1.0, 0.2], 0.012, 0.012, { color: BLACK }, 4);
-      for (const s of [1, -1]) addStick(a, s > 0 ? HANDS.tenors.L : HANDS.tenors.R, [s * -0.15, -0.25, 0.9], 0.38, 0.07);
+      for (const s of [1, -1])
+        addStick(a, s > 0 ? HANDS.tenors.L : HANDS.tenors.R, [s * -0.15, -0.25, 0.9], 0.38, 0.07);
       break;
     }
     case 'guard': {

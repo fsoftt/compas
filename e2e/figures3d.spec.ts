@@ -93,7 +93,11 @@ test('one performer of every instrument: draws, photographs and frees its memory
   }
   expect(errors.filter((e) => !/GPU stall|Service Worker/.test(e))).toEqual([]);
   await page.getByTestId('view3d-close').click();
-  const h = await page.evaluate(() => (window as unknown as { __view3dHistory: { event: string; geometries: number; textures: number }[] }).__view3dHistory);
+  const h = await page.evaluate(
+    () =>
+      (window as unknown as { __view3dHistory: { event: string; geometries: number; textures: number }[] })
+        .__view3dHistory,
+  );
   expect(h.at(-1)).toMatchObject({ event: 'close', geometries: 0, textures: 0 });
 });
 
@@ -116,7 +120,10 @@ test('names toggle adds one draw call and goes away again', async ({ page }) => 
   await expect.poll(async () => (await hook(page, (v) => v.stats())).textures).toBe(tex);
 });
 
-test('mixed band: marking time moves the legs, reduced motion keeps a still pose', async ({ page, browser }) => {
+test('mixed band: marking time moves the legs, reduced motion keeps a still pose', async ({
+  page,
+  browser,
+}) => {
   void browser;
   await openProject(page, 'field', 'Paso');
   await addPerformers(page, 1, 'guard');
@@ -183,7 +190,10 @@ test('band of 40 from the stands', async ({ page }) => {
   await page.addInitScript(() => ((window as unknown as { __view3dEnv?: boolean }).__view3dEnv = true));
   await openProject(page, 'field', 'Banda');
   for (const [inst, n] of BAND) await addPerformers(page, n, inst);
-  await select(page, (await state(page)).performers.map((p) => p.id));
+  await select(
+    page,
+    (await state(page)).performers.map((p) => p.id),
+  );
   await page.getByTestId('open-shapes').click();
   await page.getByTestId('shape-block').click();
   await page.getByTestId('shape-spacing').fill('5');
